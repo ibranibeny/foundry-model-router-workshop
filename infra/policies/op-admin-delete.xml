@@ -1,0 +1,45 @@
+<!-- DELETE /admin/requests/{id}: remove a request completely (the user can sign up again) -->
+<policies>
+  <inbound>
+    <base />
+    <set-variable name="rid" value="@(context.Request.MatchedParameters["id"])" />
+    <choose>
+      <when condition="@(!Regex.IsMatch((string)context.Variables["rid"], "^[gm]-[A-Za-z0-9_-]{4,120}$"))">
+        <return-response>
+          <set-status code="400" reason="Bad Request" />
+          <set-header name="Content-Type" exists-action="override">
+            <value>application/json</value>
+          </set-header>
+          <set-body>{"error":"Unknown request id."}</set-body>
+        </return-response>
+      </when>
+    </choose>
+    <send-request mode="new" response-variable-name="del" timeout="30" ignore-error="true">
+      <set-url>@("https://management.azure.com{{apim-arm-id}}/subscriptions/" + (string)context.Variables["rid"] + "?api-version=2024-05-01")</set-url>
+      <set-method>DELETE</set-method>
+      <set-header name="If-Match" exists-action="override">
+        <value>*</value>
+      </set-header>
+      <authentication-managed-identity resource="https://management.azure.com/" />
+    </send-request>
+    <return-response>
+      <set-status code="@{ var r = (IResponse)context.Variables["del"]; return (r != null && r.StatusCode < 300) ? 200 : 502; }" reason="Done" />
+      <set-header name="Content-Type" exists-action="override">
+        <value>application/json</value>
+      </set-header>
+      <set-body>@{
+        var r = (IResponse)context.Variables["del"];
+        return new JObject(new JProperty("id", (string)context.Variables["rid"]), new JProperty("status", (r != null && r.StatusCode < 300) ? "deleted" : "error")).ToString();
+      }</set-body>
+    </return-response>
+  </inbound>
+  <backend>
+    <base />
+  </backend>
+  <outbound>
+    <base />
+  </outbound>
+  <on-error>
+    <base />
+  </on-error>
+</policies>

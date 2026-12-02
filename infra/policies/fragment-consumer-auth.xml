@@ -1,0 +1,59 @@
+<fragment>
+  <!-- Policy fragment "consumer-auth": validates a Google ID token or a personal Microsoft account access token
+       and sets the variables uid (g-<sub> / m-<sub>), email, uname, idp and verified.
+       Learn: https://learn.microsoft.com/azure/api-management/validate-jwt-policy
+       Google: https://developers.google.com/identity/gsi/web/guides/verify-google-id-token -->
+  <set-variable name="idp" value="@(context.Request.Headers.GetValueOrDefault("x-idp", "").ToLowerInvariant())" />
+  <choose>
+    <when condition="@((string)context.Variables["idp"] == "google")">
+      <validate-jwt header-name="Authorization" require-scheme="Bearer" failed-validation-httpcode="401" failed-validation-error-message="Google sign-in is missing, expired or not issued for this app. Sign in again." output-token-variable-name="jwt">
+        <openid-config url="https://accounts.google.com/.well-known/openid-configuration" />
+        <audiences>
+          <audience>{{google-client-id}}</audience>
+        </audiences>
+        <issuers>
+          <issuer>https://accounts.google.com</issuer>
+          <issuer>accounts.google.com</issuer>
+        </issuers>
+      </validate-jwt>
+      <set-variable name="uid" value="@("g-" + ((Jwt)context.Variables["jwt"]).Subject)" />
+      <set-variable name="email" value="@(((Jwt)context.Variables["jwt"]).Claims.GetValueOrDefault("email", ""))" />
+      <set-variable name="uname" value="@(((Jwt)context.Variables["jwt"]).Claims.GetValueOrDefault("name", ""))" />
+      <set-variable name="verified" value="@(((Jwt)context.Variables["jwt"]).Claims.GetValueOrDefault("email_verified", "false").ToLowerInvariant() == "true")" />
+    </when>
+    <when condition="@((string)context.Variables["idp"] == "microsoft")">
+      <validate-jwt header-name="Authorization" require-scheme="Bearer" failed-validation-httpcode="401" failed-validation-error-message="Microsoft sign-in is missing, expired or not issued for this app. Sign in again." output-token-variable-name="jwt">
+        <openid-config url="https://login.microsoftonline.com/consumers/v2.0/.well-known/openid-configuration" />
+        <audiences>
+          <audience>{{msa-client-id}}</audience>
+          <audience>api://{{msa-client-id}}</audience>
+        </audiences>
+        <issuers>
+          <issuer>https://login.microsoftonline.com/9188040d-6c67-4c5b-b112-36a304b66dad/v2.0</issuer>
+        </issuers>
+        <required-claims>
+          <claim name="scp" match="any" separator=" ">
+            <value>access_as_user</value>
+          </claim>
+        </required-claims>
+      </validate-jwt>
+      <set-variable name="uid" value="@("m-" + ((Jwt)context.Variables["jwt"]).Subject)" />
+      <set-variable name="email" value="@{
+        var j = (Jwt)context.Variables["jwt"];
+        var e = j.Claims.GetValueOrDefault("email", "");
+        return e != "" ? e : j.Claims.GetValueOrDefault("preferred_username", "");
+      }" />
+      <set-variable name="uname" value="@(((Jwt)context.Variables["jwt"]).Claims.GetValueOrDefault("name", ""))" />
+      <set-variable name="verified" value="@(true)" />
+    </when>
+    <otherwise>
+      <return-response>
+        <set-status code="401" reason="Unauthorized" />
+        <set-header name="Content-Type" exists-action="override">
+          <value>application/json</value>
+        </set-header>
+        <set-body>{"error":"sign_in_required","message":"Sign in with Google or a personal Microsoft account first."}</set-body>
+      </return-response>
+    </otherwise>
+  </choose>
+</fragment>

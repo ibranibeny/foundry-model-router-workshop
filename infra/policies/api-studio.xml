@@ -1,0 +1,17 @@
+<!-- API "studio" (/studio): sign-up and status. No subscription key; callers are identified by their Google or Microsoft token.
+     Abuse guard: 30 calls per minute per client IP. -->
+<policies>
+  <inbound>
+    <base />
+    <rate-limit-by-key calls="30" renewal-period="60" counter-key="@(context.Request.IpAddress)" />
+  </inbound>
+  <backend>
+    <base />
+  </backend>
+  <outbound>
+    <base />
+  </outbound>
+  <on-error>
+    <base />
+  </on-error>
+</policies>

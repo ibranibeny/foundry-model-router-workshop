@@ -1,0 +1,47 @@
+<!-- API "ai" (/ai): the models. Product "contoso-ai-studio" (approval required) supplies the subscription key, so API Management
+     itself refuses anyone whose approval record isn't "active". The policy also checks the caller's sign-in token and that the
+     key belongs to that same user, then calls Microsoft Foundry with the gateway's managed identity (no keys to Foundry). -->
+<policies>
+  <inbound>
+    <base />
+    <include-fragment fragment-id="consumer-auth" />
+    <choose>
+      <when condition="@{
+        var sid = context.Subscription == null ? "" : (context.Subscription.Id ?? "");
+        var uid = (string)context.Variables["uid"];
+        return !(string.Equals(sid, uid, StringComparison.OrdinalIgnoreCase) || sid.EndsWith("/" + uid, StringComparison.OrdinalIgnoreCase));
+      }">
+        <return-response>
+          <set-status code="403" reason="Forbidden" />
+          <set-header name="Content-Type" exists-action="override">
+            <value>application/json</value>
+          </set-header>
+          <set-body>{"error":"key_user_mismatch","message":"This access key belongs to a different user. Sign in again."}</set-body>
+        </return-response>
+      </when>
+    </choose>
+    <!-- Never forward the caller's credentials. The gateway signs in to Foundry as itself. -->
+    <set-header name="Ocp-Apim-Subscription-Key" exists-action="delete" />
+    <set-header name="x-idp" exists-action="delete" />
+    <authentication-managed-identity resource="https://cognitiveservices.azure.com" />
+    <set-variable name="tIn" value="@(context.Elapsed.TotalMilliseconds)" />
+  </inbound>
+  <backend>
+    <forward-request timeout="180" />
+  </backend>
+  <outbound>
+    <base />
+    <set-header name="x-gw-user" exists-action="override">
+      <value>@((string)context.Variables["uid"])</value>
+    </set-header>
+    <set-header name="x-gw-region" exists-action="override">
+      <value>@(context.Deployment.Region)</value>
+    </set-header>
+    <set-header name="x-gw-elapsed-ms" exists-action="override">
+      <value>@(((int)context.Elapsed.TotalMilliseconds).ToString() + ";backend=" + ((int)(context.Elapsed.TotalMilliseconds - (double)context.Variables["tIn"])).ToString())</value>
+    </set-header>
+  </outbound>
+  <on-error>
+    <base />
+  </on-error>
+</policies>

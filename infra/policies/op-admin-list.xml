@@ -1,0 +1,52 @@
+<!-- GET /admin/requests: every access request (subscription) on the contoso-ai-studio product -->
+<policies>
+  <inbound>
+    <base />
+    <send-request mode="new" response-variable-name="list" timeout="30" ignore-error="true">
+      <set-url>https://management.azure.com{{apim-arm-id}}/products/{{product-id}}/subscriptions?api-version=2024-05-01&amp;$top=500</set-url>
+      <set-method>GET</set-method>
+      <authentication-managed-identity resource="https://management.azure.com/" />
+    </send-request>
+    <return-response>
+      <set-status code="@{ var r = (IResponse)context.Variables["list"]; return (r != null && r.StatusCode == 200) ? 200 : 502; }" reason="OK" />
+      <set-header name="Content-Type" exists-action="override">
+        <value>application/json</value>
+      </set-header>
+      <set-header name="Cache-Control" exists-action="override">
+        <value>no-store</value>
+      </set-header>
+      <set-body>@{
+        var r = (IResponse)context.Variables["list"];
+        if (r == null || r.StatusCode != 200) {
+          return new JObject(new JProperty("error", "Couldn't read the requests (" + (r == null ? "timeout" : r.StatusCode.ToString()) + ").")).ToString();
+        }
+        var map = new Dictionary<string, string> { { "submitted", "pending" }, { "active", "approved" } };
+        var items = new JArray();
+        foreach (var s in (JArray)JObject.Parse(r.Body.As<string>())["value"]) {
+          var p = s["properties"];
+          var parts = ((string)p["displayName"] ?? "").Split('|');
+          var st = (string)p["state"];
+          items.Add(new JObject(
+            new JProperty("id", (string)s["name"]),
+            new JProperty("email", parts.Length > 0 ? parts[0].Trim() : ""),
+            new JProperty("name", parts.Length > 1 ? parts[1].Trim() : ""),
+            new JProperty("idp", parts.Length > 2 ? parts[2].Trim() : ""),
+            new JProperty("status", map.ContainsKey(st) ? map[st] : st),
+            new JProperty("requested", p["createdDate"]),
+            new JProperty("since", p["startDate"]),
+            new JProperty("note", p["stateComment"])));
+        }
+        return new JObject(new JProperty("admin", (string)context.Variables["admin"]), new JProperty("items", items)).ToString();
+      }</set-body>
+    </return-response>
+  </inbound>
+  <backend>
+    <base />
+  </backend>
+  <outbound>
+    <base />
+  </outbound>
+  <on-error>
+    <base />
+  </on-error>
+</policies>

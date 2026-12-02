@@ -1,0 +1,91 @@
+<!-- GET /studio/me: who am I and is my access approved?
+     The approval record is an API Management subscription named after the user (g-<google sub> / m-<microsoft sub>) on the
+     "contoso-ai-studio" product (approval required). submitted = pending, active = approved, suspended / rejected = blocked.
+     When approved, the gateway returns the subscription key, which only works together with the same user's token. -->
+<policies>
+  <inbound>
+    <base />
+    <include-fragment fragment-id="consumer-auth" />
+    <send-request mode="new" response-variable-name="sub" timeout="20" ignore-error="true">
+      <set-url>@("https://management.azure.com{{apim-arm-id}}/subscriptions/" + (string)context.Variables["uid"] + "?api-version=2024-05-01")</set-url>
+      <set-method>GET</set-method>
+      <authentication-managed-identity resource="https://management.azure.com/" />
+    </send-request>
+    <set-variable name="subjson" value="@{
+      var r = (IResponse)context.Variables["sub"];
+      return (r != null && r.StatusCode == 200) ? r.Body.As<string>() : "";
+    }" />
+    <set-variable name="state" value="@{
+      var r = (IResponse)context.Variables["sub"];
+      if (r == null) { return "error"; }
+      if (r.StatusCode == 404) { return "new"; }
+      if (r.StatusCode != 200) { return "error"; }
+      return (string)JObject.Parse((string)context.Variables["subjson"])["properties"]["state"];
+    }" />
+    <choose>
+      <when condition="@((string)context.Variables["state"] == "active")">
+        <send-request mode="new" response-variable-name="sec" timeout="20" ignore-error="true">
+          <set-url>@("https://management.azure.com{{apim-arm-id}}/subscriptions/" + (string)context.Variables["uid"] + "/listSecrets?api-version=2024-05-01")</set-url>
+          <set-method>POST</set-method>
+          <set-header name="Content-Type" exists-action="override">
+            <value>application/json</value>
+          </set-header>
+          <set-body>{}</set-body>
+          <authentication-managed-identity resource="https://management.azure.com/" />
+        </send-request>
+      </when>
+    </choose>
+    <return-response>
+      <set-status code="@((string)context.Variables["state"] == "error" ? 502 : 200)" reason="@((string)context.Variables["state"] == "error" ? "Bad Gateway" : "OK")" />
+      <set-header name="Content-Type" exists-action="override">
+        <value>application/json</value>
+      </set-header>
+      <set-header name="Cache-Control" exists-action="override">
+        <value>no-store</value>
+      </set-header>
+      <set-body>@{
+        var st = (string)context.Variables["state"];
+        var map = new Dictionary<string, string> {
+          { "new", "not_registered" }, { "submitted", "pending" }, { "active", "approved" },
+          { "rejected", "rejected" }, { "suspended", "suspended" }, { "cancelled", "cancelled" }, { "expired", "expired" }, { "error", "error" } };
+        var o = new JObject();
+        o["status"] = map.ContainsKey(st) ? map[st] : st;
+        o["user"] = new JObject(
+          new JProperty("id", (string)context.Variables["uid"]),
+          new JProperty("email", (string)context.Variables["email"]),
+          new JProperty("name", (string)context.Variables["uname"]),
+          new JProperty("idp", (string)context.Variables["idp"]));
+        var sj = (string)context.Variables["subjson"];
+        if (sj != "") {
+          var p = JObject.Parse(sj)["properties"];
+          o["requested"] = p["createdDate"];
+          o["since"] = p["startDate"];
+          o["note"] = p["stateComment"];
+        }
+        if (st == "active") {
+          var r = (IResponse)context.Variables["sec"];
+          if (r != null && r.StatusCode == 200) {
+            o["key"] = JObject.Parse(r.Body.As<string>())["primaryKey"];
+          } else {
+            o["status"] = "error";
+            o["message"] = "Approved, but the key couldn't be read. Try again in a minute.";
+          }
+        }
+        if (st == "error") { o["message"] = "The approval service didn't answer. Try again in a minute."; }
+        o["limits"] = new JObject(
+          new JProperty("chatTokensPerMinute", 30000), new JProperty("chatTokensPerDay", 200000),
+          new JProperty("imagesPerDay", 24), new JProperty("voiceClipsPerDay", 60));
+        return o.ToString();
+      }</set-body>
+    </return-response>
+  </inbound>
+  <backend>
+    <base />
+  </backend>
+  <outbound>
+    <base />
+  </outbound>
+  <on-error>
+    <base />
+  </on-error>
+</policies>

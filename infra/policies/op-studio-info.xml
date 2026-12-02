@@ -1,0 +1,48 @@
+<!-- GET /studio/info (anonymous): the live model router deployment (mode + model subset) read from Azure Resource Manager
+     with the gateway's managed identity, so the guide can show the real routing pool. -->
+<policies>
+  <inbound>
+    <base />
+    <send-request mode="new" response-variable-name="dep" timeout="20" ignore-error="true">
+      <set-url>https://management.azure.com{{foundry-arm-id}}/deployments/{{router-deployment}}?api-version=2025-10-01-preview</set-url>
+      <set-method>GET</set-method>
+      <authentication-managed-identity resource="https://management.azure.com/" />
+    </send-request>
+    <return-response>
+      <set-status code="200" reason="OK" />
+      <set-header name="Content-Type" exists-action="override">
+        <value>application/json</value>
+      </set-header>
+      <set-header name="Cache-Control" exists-action="override">
+        <value>public, max-age=60</value>
+      </set-header>
+      <set-body>@{
+        var o = new JObject();
+        o["gateway"] = "Azure API Management (Basic v2)";
+        o["gatewayRegion"] = context.Deployment.Region;
+        var r = (IResponse)context.Variables["dep"];
+        if (r != null && r.StatusCode == 200) {
+          var d = JObject.Parse(r.Body.As<string>());
+          var p = (JObject)d["properties"];
+          o["deployment"] = d["name"];
+          o["model"] = p["model"];
+          o["sku"] = d["sku"];
+          o["routing"] = p["routing"];
+          o["state"] = p["provisioningState"];
+        } else {
+          o["error"] = "Router details are unavailable (" + (r == null ? "timeout" : r.StatusCode.ToString()) + ").";
+        }
+        return o.ToString();
+      }</set-body>
+    </return-response>
+  </inbound>
+  <backend>
+    <base />
+  </backend>
+  <outbound>
+    <base />
+  </outbound>
+  <on-error>
+    <base />
+  </on-error>
+</policies>

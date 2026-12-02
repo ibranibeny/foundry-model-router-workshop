@@ -1,0 +1,39 @@
+<!-- API "admin" (/admin): the approval console. Only Contoso work accounts with the Approver app role on the
+     "Contoso AI Studio - admin console" app registration get through. The gateway's managed identity then reads and
+     changes the approval records (API Management subscriptions) through Azure Resource Manager. -->
+<policies>
+  <inbound>
+    <base />
+    <validate-jwt header-name="Authorization" require-scheme="Bearer" failed-validation-httpcode="401" failed-validation-error-message="Sign in with a Contoso account that has the Approver role." output-token-variable-name="jwt">
+      <openid-config url="https://login.microsoftonline.com/{{tenant-id}}/v2.0/.well-known/openid-configuration" />
+      <audiences>
+        <audience>{{admin-client-id}}</audience>
+        <audience>api://{{admin-client-id}}</audience>
+      </audiences>
+      <issuers>
+        <issuer>https://login.microsoftonline.com/{{tenant-id}}/v2.0</issuer>
+      </issuers>
+      <required-claims>
+        <claim name="roles" match="any">
+          <value>Approver</value>
+        </claim>
+        <claim name="scp" match="any" separator=" ">
+          <value>Approvals.ReadWrite</value>
+        </claim>
+      </required-claims>
+    </validate-jwt>
+    <set-variable name="admin" value="@{
+      var j = (Jwt)context.Variables["jwt"];
+      return j.Claims.GetValueOrDefault("preferred_username", j.Claims.GetValueOrDefault("upn", j.Subject));
+    }" />
+  </inbound>
+  <backend>
+    <base />
+  </backend>
+  <outbound>
+    <base />
+  </outbound>
+  <on-error>
+    <base />
+  </on-error>
+</policies>

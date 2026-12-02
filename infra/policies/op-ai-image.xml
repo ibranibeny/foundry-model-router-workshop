@@ -1,0 +1,41 @@
+<!-- POST /ai/image -> Foundry /mai/v1/images/generations (MAI-Image). 4 a minute and 24 a day per user.
+     Learn: https://learn.microsoft.com/azure/foundry/foundry-models/how-to/use-foundry-models-mai-image -->
+<policies>
+  <inbound>
+    <base />
+    <rate-limit-by-key calls="4" renewal-period="60" counter-key="@("img-" + context.Subscription.Id)" remaining-calls-header-name="x-gw-calls-remaining" retry-after-header-name="retry-after" />
+    <quota-by-key calls="24" renewal-period="86400" counter-key="@("imgq-" + context.Subscription.Id)" />
+    <set-variable name="imgModel" value="@(((string)context.Request.Body.As<JObject>(preserveContent: true)["quality"] ?? "") == "flash" ? "mai-image-flash" : "mai-image")" />
+    <set-body>@{
+      var b = context.Request.Body.As<JObject>(preserveContent: true);
+      var prompt = ((string)b["prompt"] ?? "").Trim();
+      if (prompt.Length > 1500) { prompt = prompt.Substring(0, 1500); }
+      var size = (string)b["size"] ?? "1024x1024";
+      int w = 1024, h = 1024;
+      if (size == "1536x1024") { w = 1536; h = 1024; }
+      if (size == "1024x1536") { w = 1024; h = 1536; }
+      return new JObject(
+        new JProperty("model", (string)context.Variables["imgModel"]),
+        new JProperty("prompt", prompt),
+        new JProperty("width", w),
+        new JProperty("height", h)).ToString();
+    }</set-body>
+    <set-header name="Content-Type" exists-action="override">
+      <value>application/json</value>
+    </set-header>
+    <set-backend-service backend-id="foundry-mai" />
+    <rewrite-uri template="/images/generations" copy-unmatched-params="false" />
+  </inbound>
+  <backend>
+    <base />
+  </backend>
+  <outbound>
+    <base />
+    <set-header name="x-gw-model" exists-action="override">
+      <value>@((string)context.Variables["imgModel"])</value>
+    </set-header>
+  </outbound>
+  <on-error>
+    <base />
+  </on-error>
+</policies>

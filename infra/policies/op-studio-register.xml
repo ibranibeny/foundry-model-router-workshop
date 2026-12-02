@@ -1,0 +1,89 @@
+<!-- POST /studio/register: request access. Creates the user's approval record (an API Management subscription in the
+     "submitted" state) if there isn't one yet. An administrator approves it in the admin console. -->
+<policies>
+  <inbound>
+    <base />
+    <include-fragment fragment-id="consumer-auth" />
+    <choose>
+      <when condition="@(!(bool)context.Variables["verified"] || string.IsNullOrEmpty((string)context.Variables["email"]))">
+        <return-response>
+          <set-status code="403" reason="Forbidden" />
+          <set-header name="Content-Type" exists-action="override">
+            <value>application/json</value>
+          </set-header>
+          <set-body>{"status":"error","message":"Your account has no verified email address, so it can't request access."}</set-body>
+        </return-response>
+      </when>
+    </choose>
+    <send-request mode="new" response-variable-name="sub" timeout="20" ignore-error="true">
+      <set-url>@("https://management.azure.com{{apim-arm-id}}/subscriptions/" + (string)context.Variables["uid"] + "?api-version=2024-05-01")</set-url>
+      <set-method>GET</set-method>
+      <authentication-managed-identity resource="https://management.azure.com/" />
+    </send-request>
+    <choose>
+      <when condition="@(context.Variables["sub"] != null && ((IResponse)context.Variables["sub"]).StatusCode == 404)">
+        <send-request mode="new" response-variable-name="put" timeout="30" ignore-error="true">
+          <set-url>@("https://management.azure.com{{apim-arm-id}}/subscriptions/" + (string)context.Variables["uid"] + "?api-version=2024-05-01&notify=false")</set-url>
+          <set-method>PUT</set-method>
+          <set-header name="Content-Type" exists-action="override">
+            <value>application/json</value>
+          </set-header>
+          <set-body>@{
+            var dn = (string)context.Variables["email"] + " | " + (string)context.Variables["uname"] + " | " + (string)context.Variables["idp"];
+            if (dn.Length > 100) { dn = dn.Substring(0, 100); }
+            var body = new JObject(new JProperty("properties", new JObject(
+              new JProperty("scope", "{{apim-arm-id}}/products/{{product-id}}"),
+              new JProperty("displayName", dn),
+              new JProperty("state", "submitted"))));
+            return body.ToString();
+          }</set-body>
+          <authentication-managed-identity resource="https://management.azure.com/" />
+        </send-request>
+        <return-response>
+          <set-status code="@{ var p = (IResponse)context.Variables["put"]; return (p != null && p.StatusCode < 300) ? 202 : 502; }" reason="Registered" />
+          <set-header name="Content-Type" exists-action="override">
+            <value>application/json</value>
+          </set-header>
+          <set-body>@{
+            var p = (IResponse)context.Variables["put"];
+            if (p != null && p.StatusCode < 300) {
+              return new JObject(new JProperty("status", "pending"), new JProperty("message", "Request received. An administrator will review it.")).ToString();
+            }
+            return new JObject(new JProperty("status", "error"), new JProperty("message", "The request couldn't be saved (" + (p == null ? "timeout" : p.StatusCode.ToString()) + "). Try again.")).ToString();
+          }</set-body>
+        </return-response>
+      </when>
+      <when condition="@(context.Variables["sub"] != null && ((IResponse)context.Variables["sub"]).StatusCode == 200)">
+        <return-response>
+          <set-status code="200" reason="OK" />
+          <set-header name="Content-Type" exists-action="override">
+            <value>application/json</value>
+          </set-header>
+          <set-body>@{
+            var st = (string)JObject.Parse(((IResponse)context.Variables["sub"]).Body.As<string>())["properties"]["state"];
+            var s = st == "submitted" ? "pending" : st == "active" ? "approved" : st;
+            return new JObject(new JProperty("status", s), new JProperty("message", "You already have a request on file.")).ToString();
+          }</set-body>
+        </return-response>
+      </when>
+      <otherwise>
+        <return-response>
+          <set-status code="502" reason="Bad Gateway" />
+          <set-header name="Content-Type" exists-action="override">
+            <value>application/json</value>
+          </set-header>
+          <set-body>{"status":"error","message":"The approval service didn't answer. Try again in a minute."}</set-body>
+        </return-response>
+      </otherwise>
+    </choose>
+  </inbound>
+  <backend>
+    <base />
+  </backend>
+  <outbound>
+    <base />
+  </outbound>
+  <on-error>
+    <base />
+  </on-error>
+</policies>

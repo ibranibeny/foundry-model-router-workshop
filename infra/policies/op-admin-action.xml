@@ -1,0 +1,69 @@
+<!-- POST /admin/requests/{id}/{action}: approve | reject | suspend | reactivate | pending
+     Changes the subscription state: approve/reactivate = active, reject = rejected, suspend = suspended, pending = submitted -->
+<policies>
+  <inbound>
+    <base />
+    <set-variable name="rid" value="@(context.Request.MatchedParameters["id"])" />
+    <set-variable name="target" value="@{
+      var a = context.Request.MatchedParameters["action"].ToLowerInvariant();
+      if (a == "approve" || a == "reactivate") { return "active"; }
+      if (a == "reject") { return "rejected"; }
+      if (a == "suspend") { return "suspended"; }
+      if (a == "pending") { return "submitted"; }
+      return "";
+    }" />
+    <choose>
+      <when condition="@(!Regex.IsMatch((string)context.Variables["rid"], "^[gm]-[A-Za-z0-9_-]{4,120}$") || (string)context.Variables["target"] == "")">
+        <return-response>
+          <set-status code="400" reason="Bad Request" />
+          <set-header name="Content-Type" exists-action="override">
+            <value>application/json</value>
+          </set-header>
+          <set-body>{"error":"Unknown request id or action."}</set-body>
+        </return-response>
+      </when>
+    </choose>
+    <send-request mode="new" response-variable-name="patch" timeout="30" ignore-error="true">
+      <set-url>@("https://management.azure.com{{apim-arm-id}}/subscriptions/" + (string)context.Variables["rid"] + "?api-version=2024-05-01&notify=false")</set-url>
+      <set-method>PATCH</set-method>
+      <set-header name="Content-Type" exists-action="override">
+        <value>application/json</value>
+      </set-header>
+      <set-header name="If-Match" exists-action="override">
+        <value>*</value>
+      </set-header>
+      <set-body>@{
+        var t = (string)context.Variables["target"];
+        var p = new JObject(new JProperty("state", t));
+        if (t == "rejected") { p["stateComment"] = "Declined by " + (string)context.Variables["admin"] + " on " + DateTime.UtcNow.ToString("yyyy-MM-dd HH:mm") + " UTC"; }
+        return new JObject(new JProperty("properties", p)).ToString();
+      }</set-body>
+      <authentication-managed-identity resource="https://management.azure.com/" />
+    </send-request>
+    <return-response>
+      <set-status code="@{ var r = (IResponse)context.Variables["patch"]; return (r != null && r.StatusCode < 300) ? 200 : (r == null ? 504 : r.StatusCode); }" reason="Done" />
+      <set-header name="Content-Type" exists-action="override">
+        <value>application/json</value>
+      </set-header>
+      <set-body>@{
+        var r = (IResponse)context.Variables["patch"];
+        var ok = r != null && r.StatusCode < 300;
+        var t = (string)context.Variables["target"];
+        return new JObject(
+          new JProperty("id", (string)context.Variables["rid"]),
+          new JProperty("status", ok ? (t == "active" ? "approved" : t == "submitted" ? "pending" : t) : "error"),
+          new JProperty("by", (string)context.Variables["admin"]),
+          new JProperty("message", ok ? "Saved." : "Azure Resource Manager said " + (r == null ? "nothing (timeout)" : r.StatusCode.ToString() + ": " + r.Body.As<string>()))).ToString();
+      }</set-body>
+    </return-response>
+  </inbound>
+  <backend>
+    <base />
+  </backend>
+  <outbound>
+    <base />
+  </outbound>
+  <on-error>
+    <base />
+  </on-error>
+</policies>

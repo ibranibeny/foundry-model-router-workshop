@@ -1,0 +1,87 @@
+<!-- POST /ai/chat -> Foundry /openai/v1/chat/completions on the model router deployment.
+     Optional body fields: mode (balanced | quality | cost) and models (names from the subset) become routing_config (preview).
+     Learn: https://learn.microsoft.com/azure/foundry/openai/how-to/model-router
+            https://learn.microsoft.com/azure/api-management/llm-token-limit-policy -->
+<policies>
+  <inbound>
+    <base />
+    <llm-token-limit counter-key="@(context.Subscription.Id)" tokens-per-minute="30000" token-quota="200000" token-quota-period="Daily" estimate-prompt-tokens="false" remaining-tokens-header-name="x-gw-tokens-remaining" remaining-quota-tokens-header-name="x-gw-quota-remaining" tokens-consumed-header-name="x-gw-tokens-consumed" retry-after-header-name="retry-after" />
+    <llm-emit-token-metric namespace="contoso-ai-studio">
+      <dimension name="Subscription ID" />
+      <dimension name="API ID" />
+      <dimension name="Operation ID" />
+      <dimension name="Identity provider" value="@((string)context.Variables["idp"])" />
+    </llm-emit-token-metric>
+    <set-variable name="mode" value="@{
+      var b = context.Request.Body.As<JObject>(preserveContent: true);
+      var m = ((string)b["mode"] ?? "").ToLowerInvariant();
+      return (m == "balanced" || m == "quality" || m == "cost") ? m : "";
+    }" />
+    <set-variable name="models" value="@{
+      var b = context.Request.Body.As<JObject>(preserveContent: true);
+      var arr = b["models"] as JArray;
+      if (arr == null) { return ""; }
+      var list = new List<string>();
+      foreach (var t in arr) {
+        var n = (string)t;
+        if (n != null && Regex.IsMatch(n, "^[A-Za-z0-9._-]{2,64}$") && list.Count < 12 && !list.Contains(n)) { list.Add(n); }
+      }
+      return string.Join(",", list);
+    }" />
+    <set-body>@{
+      var b = context.Request.Body.As<JObject>(preserveContent: true);
+      var msgs = b["messages"] as JArray ?? new JArray();
+      while (msgs.Count > 24) { msgs.RemoveAt(msgs.Count > 1 && (string)msgs[0]["role"] == "system" ? 1 : 0); }
+      var max = (int?)b["max_completion_tokens"] ?? 4000;
+      var o = new JObject(
+        new JProperty("model", "{{router-deployment}}"),
+        new JProperty("messages", msgs),
+        new JProperty("max_completion_tokens", Math.Max(16, Math.Min(max, 6000))));
+      var mode = (string)context.Variables["mode"];
+      var models = (string)context.Variables["models"];
+      if (mode != "" || models != "") {
+        var rc = new JObject();
+        if (mode != "") { rc["mode"] = mode; }
+        if (models != "") { rc["models"] = new JArray(models.Split(',')); }
+        o["routing_config"] = rc;
+      }
+      return o.ToString();
+    }</set-body>
+    <choose>
+      <when condition="@((string)context.Variables["mode"] != "" || (string)context.Variables["models"] != "")">
+        <!-- Per-request routing controls (routing_config: mode, models by name) are a preview feature of model router -->
+        <set-header name="Foundry-Features" exists-action="override">
+          <value>ModelRouterControls=V1Preview</value>
+        </set-header>
+      </when>
+    </choose>
+    <set-header name="Content-Type" exists-action="override">
+      <value>application/json</value>
+    </set-header>
+    <set-backend-service backend-id="foundry-openai" />
+    <rewrite-uri template="/chat/completions" copy-unmatched-params="false" />
+  </inbound>
+  <backend>
+    <base />
+  </backend>
+  <outbound>
+    <base />
+    <set-header name="x-gw-model" exists-action="override">
+      <value>@{
+        if (context.Response.StatusCode != 200) { return ""; }
+        var r = context.Response.Body.As<JObject>(preserveContent: true);
+        return (string)r["model"] ?? "";
+      }</value>
+    </set-header>
+    <set-header name="x-gw-route-mode" exists-action="override">
+      <value>@{
+        var m = (string)context.Variables["mode"]; var l = (string)context.Variables["models"];
+        if (m == "" && l == "") { return "deployment settings"; }
+        return "per request:" + (m != "" ? " mode=" + m : "") + (l != "" ? " models=" + l : "");
+      }</value>
+    </set-header>
+  </outbound>
+  <on-error>
+    <base />
+  </on-error>
+</policies>

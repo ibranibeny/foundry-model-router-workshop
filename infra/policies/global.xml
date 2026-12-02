@@ -1,0 +1,49 @@
+<!-- All APIs: CORS for the GitHub Pages origin only, and a request id on every response.
+     Learn: https://learn.microsoft.com/azure/api-management/cors-policy (CORS at global scope works with
+     subscription keys sent in a header; at product scope it doesn't). -->
+<policies>
+  <inbound>
+    <cors allow-credentials="false" terminate-unmatched-request="true">
+      <allowed-origins>
+        <origin>{{site-origin}}</origin>
+      </allowed-origins>
+      <allowed-methods preflight-result-max-age="600">
+        <method>GET</method>
+        <method>POST</method>
+        <method>DELETE</method>
+      </allowed-methods>
+      <allowed-headers>
+        <header>authorization</header>
+        <header>content-type</header>
+        <header>ocp-apim-subscription-key</header>
+        <header>x-idp</header>
+      </allowed-headers>
+      <expose-headers>
+        <header>x-gw-request-id</header>
+        <header>x-gw-user</header>
+        <header>x-gw-region</header>
+        <header>x-gw-elapsed-ms</header>
+        <header>x-gw-model</header>
+        <header>x-gw-route-mode</header>
+        <header>x-gw-tokens-remaining</header>
+        <header>x-gw-quota-remaining</header>
+        <header>x-gw-tokens-consumed</header>
+        <header>x-gw-calls-remaining</header>
+        <header>retry-after</header>
+      </expose-headers>
+    </cors>
+  </inbound>
+  <backend>
+    <forward-request />
+  </backend>
+  <outbound>
+    <set-header name="x-gw-request-id" exists-action="override">
+      <value>@(context.RequestId.ToString())</value>
+    </set-header>
+  </outbound>
+  <on-error>
+    <set-header name="x-gw-request-id" exists-action="override">
+      <value>@(context.RequestId.ToString())</value>
+    </set-header>
+  </on-error>
+</policies>
