@@ -377,7 +377,7 @@
   // chat
   var SAMPLES = ['Translate "good morning" into Bahasa Indonesia.', 'Write a Python function that validates an Indonesian NIK number, with unit tests.',
     'A train leaves Jakarta at 09:10 at 80 km/h; another leaves Bandung (150 km away) at 09:40 at 70 km/h toward it. When and where do they meet? Show the reasoning.',
-    'Classify this ticket as billing, technical or account: "I was charged twice this month."', 'Compare Balanced, Quality and Cost routing modes in a short table.'];
+    'Classify this ticket as billing, technical or account: "I was charged twice this month."', 'Plan a 3-day Bali trip as a short table: day, morning, afternoon, evening.'];
   SAMPLES.forEach(function (s) { var b = document.createElement('button'); b.textContent = s.length > 46 ? s.slice(0, 44) + '...' : s; b.title = s; b.onclick = function () { $('#q').value = s; $('#q').focus(); }; $('#samples').appendChild(b); });
   // Model answers are Markdown. Escape everything first, then add a small, safe subset of tags.
   function md(src) {
