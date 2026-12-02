@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Contoso AI Studio demo - privacy and terms</title>
+<link rel="icon" href="assets/icons/foundry.svg"><link rel="stylesheet" href="assets/site.css">
+</head>
+<body>
+<header class="topbar"><a class="brand" href="./"><img src="assets/icons/foundry.svg" alt=""> Contoso AI Studio <small>privacy and terms</small></a>
+<nav><a href="./">Guide</a><a href="demo/">Live demo</a></nav></header>
+<div class="wrap" style="max-width:860px;padding-bottom:60px">
+  <div class="cover" style="min-height:140px"><div class="eyebrow"><span class="num">i</span> Workshop demo</div><h2 style="color:var(--azure)">Privacy notice</h2>
+  <p class="lead">Contoso AI Studio is a time-limited workshop demo of Microsoft Foundry model router behind Azure API Management. Contoso is a fictitious company.</p></div>
+  <div class="card">
+    <h3>What we collect</h3>
+    <p>When you sign in with Google or a personal Microsoft account and select <b>Request access</b>, the gateway stores your <b>name</b>, <b>email address</b>, the sign-in provider and an identifier from your sign-in token as an access request in the demo's Azure API Management service. Approvers see this to decide on your request.</p>
+    <h3>What we don't keep</h3>
+    <p>The demo site has no database. Your prompts, generated images and audio pass through the gateway to Microsoft Foundry and back to your browser. Model router doesn't store prompts. The gateway keeps operational logs and token counts (Application Insights) for troubleshooting and fair-use limits; request bodies aren't logged. Videos are composed and recorded in your browser and never uploaded.</p>
+    <h3>Sign-in</h3>
+    <p>Google sign-in uses Google Identity Services and only the basic profile (openid, email, profile). Microsoft sign-in uses the Microsoft identity platform for personal accounts. The site never sees your password.</p>
+    <h3>Retention and deletion</h3>
+    <p>Access requests are deleted when the workshop environment is removed, or earlier on request to the workshop host. An approver can delete a request at any time in the approval console.</p>
+  </div>
+  <div class="card" id="terms">
+    <h3>Terms of use</h3>
+    <ul>
+      <li>This is a demo for learning, provided as is, without warranty or service level. Access can be suspended or removed at any time.</li>
+      <li>Don't submit personal, confidential or regulated data. Generated content can be wrong; check it before you rely on it.</li>
+      <li>Use is limited per person (tokens, images and voice clips per day). Don't try to bypass the limits or the gateway.</li>
+      <li>Model use is subject to the Microsoft Product Terms and the acceptable-use terms of the model providers.</li>
+    </ul>
+  </div>
+</div>
+<footer class="foot"><div class="wrap">Contoso AI Studio workshop demo &middot; <a href="./">Back to the guide</a></div></footer>
+</body>
+</html>

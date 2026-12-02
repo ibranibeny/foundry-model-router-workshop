@@ -1,0 +1,802 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Microsoft Foundry model router + AI gateway - workshop and live demo (Contoso AI Studio)</title>
+<meta name="description" content="Workshop: what Microsoft Foundry model router does, when to use it and what it costs, custom model pools with GPT, Claude, DeepSeek and Grok, putting Azure API Management in front of it, and a live demo with Google and Outlook.com sign-in and admin approval.">
+<meta property="og:title" content="Model router + AI gateway workshop (Contoso AI Studio)">
+<meta property="og:description" content="One endpoint, many models: model router behind Azure API Management, with a live demo you can try.">
+<link rel="icon" href="assets/icons/foundry.svg">
+<link rel="stylesheet" href="assets/site.css">
+<script src="config.js"></script>
+<style>
+.hero{min-height:420px;padding:48px 48px 40px}
+.hero h1{max-width:16ch}
+.hero .cta{display:flex;gap:10px;flex-wrap:wrap;margin:18px 0 6px}
+.facts{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-top:22px;max-width:760px}
+.facts div{background:rgba(255,255,255,.75);border:1px solid rgba(255,255,255,.9);border-radius:12px;padding:10px 12px;backdrop-filter:blur(6px)}
+.facts b{display:block;font:600 1.35rem/1.1 var(--display);color:var(--azure)}
+.facts span{font-size:.78rem;color:var(--muted)}
+/* overview animation */
+#ovsvg{width:100%;height:auto;display:block}
+#ovsvg .mcard rect.bg{fill:#fff;stroke:#D5DEEA;stroke-width:1.4;transition:all .3s}
+#ovsvg .mcard.hit rect.bg{stroke:#0078D4;stroke-width:3;filter:drop-shadow(0 0 10px rgba(0,120,212,.45))}
+#ovsvg text{font-family:var(--font)}
+.modebar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:10px 0 0}
+/* calculator */
+.calc{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,.9fr);gap:18px}
+.mixrow{display:grid;grid-template-columns:170px 1fr 52px;gap:10px;align-items:center;font-size:.88rem;margin:4px 0}
+.res .big{font:600 2rem/1.1 var(--display);color:var(--azure)}
+.bars{display:flex;flex-direction:column;gap:8px;margin-top:10px}
+.bars .b{display:grid;grid-template-columns:130px 1fr 90px;gap:10px;align-items:center;font-size:.86rem}
+.bars .b span.t{height:14px;border-radius:7px;background:#EEF0F4;overflow:hidden}
+.bars .b span.t i{display:block;height:100%;border-radius:7px;background:var(--grad)}
+/* pool builder */
+.pgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:8px}
+.pm{display:flex;align-items:flex-start;gap:8px;border:1px solid var(--line);border-radius:10px;padding:8px 10px;background:#fff;font-size:.84rem;cursor:pointer}
+.pm:hover{border-color:#9CC9F2}
+.pm.on{border-color:var(--azure);background:#F3F9FF}
+.pm input{margin-top:3px}
+.pm small{display:block;color:var(--muted);font-size:.74rem}
+.pm .tag{font-size:.66rem;font-weight:700;padding:1px 6px;border-radius:999px;margin-left:4px}
+.prov{font-size:.74rem;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);margin:12px 0 6px}
+/* gateway diagram */
+#gwsvg{width:100%;height:auto;display:block;background:linear-gradient(180deg,#FBFCFE,#F2F5FA);border-radius:14px}
+#gwsvg .box{fill:#fff;stroke:#D2DBE8;stroke-width:1.4}
+#gwsvg .grp{fill:rgba(255,255,255,.55);stroke:#C9D5E6;stroke-dasharray:5 5;stroke-width:1.4}
+#gwsvg text{font-family:var(--font);fill:#222}
+#gwsvg .t1{font-size:13px;font-weight:600}
+#gwsvg .t2{font-size:11px;fill:#5A6070}
+#gwsvg .edge{fill:none;stroke:#C2CCDA;stroke-width:2.2}
+#gwsvg .edge.on{stroke:#0078D4;stroke-width:3;stroke-dasharray:8 7;animation:dash .9s linear infinite}
+#gwsvg .edge.bad{stroke:#C50F1F;stroke-width:3}
+#gwsvg .node.on .box{stroke:#0078D4;stroke-width:2.8;filter:drop-shadow(0 0 8px rgba(0,120,212,.35))}
+#gwsvg .node.bad .box{stroke:#C50F1F;stroke-width:2.8}
+#gwsvg .pol rect{fill:#F4F7FB;stroke:#DCE3EE}
+#gwsvg .pol.on rect{fill:#E3F0FC;stroke:#0078D4;stroke-width:2}
+#gwsvg .pol text{font-size:11.5px}
+#gwsvg .dot{fill:#0078D4}
+.walk{display:grid;grid-template-columns:minmax(0,1fr) 360px;gap:16px;margin-top:12px}
+.walk .panel{background:#fff;border-radius:12px;box-shadow:var(--shadow);padding:16px 18px}
+.walk .panel h4{color:var(--azure-d);margin-bottom:6px}
+.walk .nav{display:flex;gap:8px;align-items:center;margin-top:12px;flex-wrap:wrap}
+.dots{display:flex;gap:5px}.dots i{width:9px;height:9px;border-radius:50%;background:#CED6E2;cursor:pointer}.dots i.on{background:var(--azure)}
+.live{margin-top:14px}
+.live pre{max-height:260px}
+@media (max-width:1100px){.walk{grid-template-columns:1fr}.calc{grid-template-columns:1fr}.facts{grid-template-columns:repeat(2,minmax(0,1fr))}}
+</style>
+</head>
+<body>
+<header class="topbar">
+  <a class="brand" href="#top"><img src="assets/icons/foundry.svg" alt=""> Model router + AI gateway <small>workshop</small></a>
+  <nav id="topnav">
+    <a href="#overview">1 Overview</a><a href="#when">2 When and cost</a><a href="#pool">3 Model pool</a><a href="#gateway">4 AI gateway</a><a href="#deploy">5 Live demo and deploy</a>
+  </nav>
+  <a class="btn sm" href="demo/">Live demo</a>
+</header>
+<div class="layout">
+<aside class="toc" id="toc">
+  <b>Workshop</b>
+  <a href="#overview">1. What model router does</a>
+  <a class="sub" href="#ways">Auto or your own deployment</a>
+  <a href="#when">2. When to use it and cost</a>
+  <a class="sub" href="#calc">Cost calculator</a>
+  <a href="#pool">3. Your own model pool</a>
+  <a class="sub" href="#add-gpt-claude">Put GPT or Claude in the pool</a>
+  <a class="sub" href="#builder">Pool builder</a>
+  <a href="#gateway">4. AI gateway + model router</a>
+  <a class="sub" href="#walk">Click-through</a>
+  <a class="sub" href="#liveflow">Live flow</a>
+  <a href="#deploy">5. Live demo and deploy</a>
+  <a class="sub" href="#try">Try the demo</a>
+  <a class="sub" href="#runbook">Deployment runbook</a>
+  <b>Reference</b>
+  <a href="#faq">FAQ</a>
+  <a href="#sources">Sources and status</a>
+</aside>
+<main>
+<section id="top">
+  <div class="cover hero">
+    <svg class="glass" viewBox="0 0 520 520" aria-hidden="true">
+      <defs>
+        <linearGradient id="hg1" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#49C5B1"/><stop offset=".5" stop-color="#0078D4"/><stop offset="1" stop-color="#8661C5"/></linearGradient>
+        <linearGradient id="hg2" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".95"/><stop offset="1" stop-color="#fff" stop-opacity=".25"/></linearGradient>
+        <filter id="hb" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="30"/></filter>
+      </defs>
+      <circle cx="330" cy="250" r="150" fill="url(#hg1)" opacity=".55" filter="url(#hb)"/>
+      <g style="animation:floaty 7s ease-in-out infinite">
+        <rect x="200" y="140" width="210" height="210" rx="44" fill="url(#hg1)" opacity=".85" transform="rotate(12 305 245)"/>
+        <rect x="170" y="120" width="210" height="210" rx="44" fill="url(#hg2)" stroke="#fff" stroke-width="2" transform="rotate(-8 275 225)"/>
+        <image href="assets/icons/foundry.svg" x="235" y="185" width="80" height="80" transform="rotate(-8 275 225)"/>
+      </g>
+      <g opacity=".9" style="animation:floaty 9s ease-in-out infinite reverse">
+        <rect x="380" y="70" width="92" height="92" rx="22" fill="url(#hg2)" stroke="#fff"/>
+        <image href="assets/icons/apim.svg" x="404" y="94" width="44" height="44"/>
+        <rect x="400" y="370" width="80" height="80" rx="20" fill="url(#hg2)" stroke="#fff"/>
+        <image href="assets/icons/speech.svg" x="420" y="390" width="40" height="40"/>
+      </g>
+    </svg>
+    <div class="eyebrow"><span class="num">&#9670;</span> Microsoft Foundry &middot; Azure API Management &middot; Workshop</div>
+    <h1>Model router behind an AI gateway</h1>
+    <p class="lead">Send every prompt to one model name. <b>Model router</b> picks the best-suited model from a pool of GPT, Claude, DeepSeek, Grok, MAI and more. <b>Azure API Management</b> signs people in, enforces approval and token limits, and calls Foundry with a managed identity, so no key ever reaches a browser.</p>
+    <div class="cta"><a class="btn" href="demo/">Try the live demo</a><a class="btn ghost" href="#deploy">Deploy it yourself</a><a class="btn quiet" href="https://github.com/ibranibeny/foundry-model-router-workshop">GitHub repository</a></div>
+    <div class="facts">
+      <div><b>45</b><span>models in the router pool (18 Nov 2026)</span></div>
+      <div><b>32</b><span>regions for Global Standard</span></div>
+      <div><b>$0.14</b><span>routing fee per 1M input tokens (Global, East US 2)</span></div>
+      <div><b>3</b><span>routing modes: Balanced, Quality, Cost</span></div>
+    </div>
+  </div>
+  <p class="tiny mut">Everything here follows Microsoft Learn as of 2 Dec 2026 (links in <a href="#sources">Sources</a>). The demo runs for real in Azure East US 2. Contoso is a fictitious company.</p>
+</section>
+<!-- ============ 1. OVERVIEW ============ -->
+<section class="sec" id="overview">
+  <div class="cover" style="min-height:190px">
+    <div class="eyebrow"><span class="num">1</span> Overview</div>
+    <h2>One model name, the right model for each prompt</h2>
+    <p class="lead">Model router is a routing model trained by Microsoft. It judges how demanding each request is and sends it to the best-suited model in its pool, so simple prompts go to small, fast models and hard ones go to frontier models. You call one deployment name, and every response says which model answered.</p>
+  </div>
+
+  <div class="card">
+    <div class="row" style="justify-content:space-between">
+      <h3 style="margin:0">How a prompt is routed (animated)</h3>
+      <div class="modebar"><span class="small mut">Routing mode:</span>
+        <span class="chip on" data-mode="balanced">Balanced</span><span class="chip" data-mode="quality">Quality</span><span class="chip" data-mode="cost">Cost</span>
+        <button class="btn quiet sm" id="ovPause">Pause</button></div>
+    </div>
+    <svg id="ovsvg" viewBox="0 0 960 400" role="img" aria-label="Prompts flow into model router, which picks a model from the pool">
+      <defs>
+        <linearGradient id="og" x1="0" x2="1"><stop offset="0" stop-color="#49C5B1"/><stop offset=".5" stop-color="#0078D4"/><stop offset="1" stop-color="#8661C5"/></linearGradient>
+        <filter id="os" x="-20%" y="-20%" width="140%" height="140%"><feDropShadow dx="0" dy="3" stdDeviation="6" flood-color="#0B2A4A" flood-opacity=".12"/></filter>
+      </defs>
+      <g id="ovPrompt" filter="url(#os)">
+        <rect x="20" y="150" width="250" height="100" rx="14" fill="#fff" stroke="#D5DEEA"/>
+        <text x="36" y="176" font-size="11" font-weight="700" fill="#8661C5" letter-spacing=".08em">PROMPT</text>
+        <text id="ovPText" x="36" y="200" font-size="13" fill="#1B1B1F">Say hi in Bahasa Indonesia.</text>
+        <text id="ovPText2" x="36" y="218" font-size="13" fill="#1B1B1F"></text>
+        <text id="ovPLevel" x="36" y="240" font-size="11" fill="#616170">Difficulty: simple</text>
+      </g>
+      <path id="ovIn" d="M270 200 H360" stroke="#B7C4D6" stroke-width="3" fill="none"/>
+      <circle id="ovDot" r="6" fill="#0078D4" cx="270" cy="200" opacity="0"/>
+      <g filter="url(#os)">
+        <rect x="360" y="130" width="170" height="140" rx="22" fill="url(#og)"/>
+        <rect x="366" y="136" width="158" height="128" rx="18" fill="#fff" fill-opacity=".14" stroke="#fff" stroke-opacity=".55"/>
+        <image href="assets/icons/foundry.svg" x="420" y="150" width="50" height="50"/>
+        <text x="445" y="222" text-anchor="middle" font-size="15" font-weight="700" fill="#fff">model-router</text>
+        <text id="ovMode" x="445" y="244" text-anchor="middle" font-size="12" fill="#EAF4FF">Balanced</text>
+      </g>
+      <g id="ovLines"></g>
+      <g id="ovCards"></g>
+      <text x="20" y="388" font-size="11" fill="#616170">Illustration of the behaviour Learn describes; the real choice is made by the router at run time (see the live results below).</text>
+    </svg>
+  </div>
+
+  <div class="grid g3">
+    <div class="tile"><span class="kicker">Quality at lower cost</span><h4>Balanced by default</h4><p class="small">Model router picks the most cost-effective model within a small quality range of the best model for each prompt, so you pay frontier prices only for prompts that need a frontier model.</p></div>
+    <div class="tile"><span class="kicker">The API you already use</span><h4>Responses, Chat Completions, Messages</h4><p class="small">Call <code>/openai/v1/responses</code> or <code>/openai/v1/chat/completions</code> with <code>model</code> set to your deployment name. The Messages API (preview, <code>/anthropic/v1/messages</code>) is answered by Claude models only.</p></div>
+    <div class="tile"><span class="kicker">Resilient</span><h4>Automatic failover</h4><p class="small">If the selected model returns a retryable error, model router fails over to the next-best model. That's why a subset needs at least two models.</p></div>
+    <div class="tile"><span class="kicker">Visible</span><h4>Every answer names its model</h4><p class="small">The response <code>model</code> field shows the model that answered. The deployment's Monitor tab shows requests by model and compares your cost with single-model baselines.</p></div>
+    <div class="tile"><span class="kicker">Governed</span><h4>One filter, one rate limit</h4><p class="small">Content filters and TPM/RPM limits sit on the model router deployment and apply to every routed request. Admins can limit models with Azure Policy.</p></div>
+    <div class="tile"><span class="kicker">Private</span><h4>Prompts aren't stored</h4><p class="small">Model router analyzes each prompt to route it but doesn't store it. Global Standard may process data in any geography where the selected model runs; Data Zone Standard keeps it in the data zone.</p></div>
+  </div>
+
+  <h3 id="ways" style="margin-top:26px">Auto or your own deployment</h3>
+  <div class="scroll"><table class="tbl">
+    <tr><th></th><th>Auto <span class="pill prev">preview</span></th><th>Your model router deployment <span class="pill ga">GA</span></th></tr>
+    <tr><td><b>Setup</b></td><td>None: set <code>model</code> to <code>auto</code> on the resource or project endpoint</td><td>Deploy <code>model-router</code> version <code>2025-11-18</code>, call it by deployment name</td></tr>
+    <tr><td><b>Mode and models</b></td><td>Balanced across every pool model in the region, unless an admin configures Auto for the resource</td><td>Your choice per deployment: mode and a model subset</td></tr>
+    <tr><td><b>Rate limits</b></td><td>1% of your subscription's model router quota (West US 3: unassigned quota)</td><td>Dedicated TPM/RPM: 1 unit = 1,000 TPM + 1 RPM, default 10 units</td></tr>
+    <tr><td><b>Content filter</b></td><td>The resource's instant-access filter</td><td>The guardrail you assign to the deployment</td></tr>
+    <tr><td><b>Data processing</b></td><td>Global Standard only</td><td>Global Standard or Data Zone Standard</td></tr>
+    <tr><td><b>Best for</b></td><td>Fast start, prototypes, light traffic</td><td>Production, higher limits, custom mode/subset/filter (this workshop)</td></tr>
+  </table></div>
+
+  <div class="note ok"><b>Real run in East US 2 (2 Dec 2026)</b>Our <code>model-router</code> deployment (Balanced, 50 units) answered three prompts of rising difficulty with <b>grok-4-1-fast-reasoning</b> each time (tokens in/out 163/2, 171/1,257, 204/420). Restricting one request to GPT models picked <b>gpt-5.6-luna</b>; a coding prompt in the Foundry playground was also answered by <b>gpt-5.6-luna-2026-07-09</b>. Your results will vary with the prompt, mode and subset.</div>
+
+  <h3>What it doesn't do</h3>
+  <ul>
+    <li><b>Audio input</b> isn't supported. It accepts text and images but routes on the text only.</li>
+    <li>The <b>effective context window is the smallest</b> among the models in your pool. Use a subset of large-context models for long prompts.</li>
+    <li>Optional parameters a model doesn't support (for example <code>temperature</code> on a reasoning model) are dropped, unless you set <code>routing_config.require_parameters</code> (preview).</li>
+    <li>It doesn't generate images, video or speech. In this workshop those come from <b>MAI-Image</b> and <b>MAI-Voice-2.1</b> behind the same gateway.</li>
+    <li>Model router isn't available in Azure Government.</li>
+  </ul>
+</section>
+
+<!-- ============ 2. WHEN AND COST ============ -->
+<section class="sec" id="when">
+  <div class="cover" style="min-height:170px">
+    <div class="eyebrow"><span class="num">2</span> When to use it and what it costs</div>
+    <h2>Use it when prompts vary in difficulty</h2>
+    <p class="lead">You pay a routing fee per 1 million input tokens, plus the selected model's usage at that model's own rates. Savings come from easy prompts landing on cheaper models.</p>
+  </div>
+  <div class="grid g2">
+    <div class="card" style="margin:0"><h3 style="color:#107C10">Good fit</h3><ul class="small">
+      <li>Chat assistants and help desks where most questions are simple and a few are hard.</li>
+      <li>Agents and coding tools: each step can get a different model (a fast model for a quick edit, a reasoning model for planning).</li>
+      <li>One endpoint, one rate limit and one content filter for many models from OpenAI, Anthropic, Microsoft AI, xAI, DeepSeek, Meta and Fireworks.</li>
+      <li>Resilience: failover to the next-best model on a retryable error.</li>
+      <li>Using capacity you already pay for: your own PTU and pay-as-you-go deployments of pool models in the same resource serve routed requests first (preview).</li>
+    </ul></div>
+    <div class="card" style="margin:0"><h3 style="color:#A4262C">Think twice</h3><ul class="small">
+      <li>You need one exact model's behaviour on every call (evaluations, regulated prompts tuned to one model): call that deployment, or restrict the subset or the request.</li>
+      <li>Audio input, or a context window larger than the smallest model in your pool.</li>
+      <li>Data must stay in a data zone <i>and</i> you need Claude: Claude versions in the pool are Global Standard only, so a Data Zone Standard router doesn't route to Claude.</li>
+      <li>Before production, compare model router with your current model on your own prompts for quality, cost and latency (Learn: evaluate model router for your workload).</li>
+    </ul></div>
+  </div>
+
+  <h3 style="margin-top:24px">How you're billed</h3>
+  <div class="grid g3">
+    <div class="tile"><h4>Routing fee</h4><div class="big">$0.14</div><p class="small">per 1M input tokens, Global, East US 2 (Data Zone $0.154). Applies to Auto, deployments, and requests your own deployments serve.</p></div>
+    <div class="tile"><h4>Selected model</h4><div class="big">model rate</div><p class="small">The model that answered is billed at its own input/output rates. On your own PTU deployment of an OpenAI model you pay only the routing fee.</p></div>
+    <div class="tile"><h4>Through AI Gateway</h4><div class="big">$0 fee</div><p class="small">No model router routing fee while AI Gateway's automatic model selection is in preview. AI Gateway has its own charges.</p></div>
+  </div>
+
+  <h3 id="calc" style="margin-top:24px">Cost calculator</h3>
+  <div class="card calc">
+    <div>
+      <div class="grid g3" style="gap:10px">
+        <div><label class="f" for="cReq">Requests per month</label><input type="number" id="cReq" value="1000000" min="0" step="10000"></div>
+        <div><label class="f" for="cIn">Input tokens per request</label><input type="number" id="cIn" value="1200" min="0" step="50"></div>
+        <div><label class="f" for="cOut">Output tokens per request</label><input type="number" id="cOut" value="450" min="0" step="50"></div>
+      </div>
+      <p class="small mut" style="margin:10px 0 4px">Your assumed routing mix (share of requests answered by each model). The real mix is on the deployment's Monitor tab.</p>
+      <div id="mix"></div>
+      <label class="row small" style="margin-top:8px"><input type="checkbox" id="cGw" checked> Add the gateway: API Management Basic v2 (about $150/month, 10M calls included)</label>
+    </div>
+    <div class="res">
+      <div class="kicker">Estimated monthly cost</div>
+      <div class="big" id="cTotal">-</div>
+      <div class="small mut" id="cSplit"></div>
+      <div class="bars" id="cBars"></div>
+      <p class="tiny mut" style="margin-top:10px">List prices, USD, East US 2, Global deployment, from the Azure Retail Prices API on 2 Dec 2026, before discounts and tax. Output tokens include reasoning tokens. Claude is billed through Azure Marketplace and isn't in this calculator.</p>
+    </div>
+  </div>
+  <div class="scroll"><table class="tbl" id="priceTbl">
+    <tr><th>Meter (East US 2, Global)</th><th class="num">Input / 1M</th><th class="num">Cached input / 1M</th><th class="num">Output / 1M</th></tr>
+    <tr><td>Model router routing fee</td><td class="num">$0.14</td><td class="num">-</td><td class="num">-</td></tr>
+    <tr><td>gpt-5.6-luna</td><td class="num">$0.20</td><td class="num">$0.02</td><td class="num">$1.20</td></tr>
+    <tr><td>gpt-5.6-terra</td><td class="num">$2.00</td><td class="num">$0.20</td><td class="num">$12.00</td></tr>
+    <tr><td>gpt-5.6-sol</td><td class="num">$4.00</td><td class="num">$0.40</td><td class="num">$20.00</td></tr>
+    <tr><td>DeepSeek-V3.2</td><td class="num">$0.58</td><td class="num">-</td><td class="num">$1.68</td></tr>
+    <tr><td>Grok 4.1 Fast</td><td class="num">$0.20</td><td class="num">-</td><td class="num">$0.50</td></tr>
+    <tr><td>MAI-Code-2-Flash</td><td class="num">$0.05</td><td class="num">$0.005</td><td class="num">$0.25</td></tr>
+  </table></div>
+  <div class="grid g3" style="margin-top:14px">
+    <div class="tile"><h4>MAI-Image-2.7</h4><p class="small">$5 text input, $8 image input, $34 image output per 1M tokens. Flash: $1.75 / $2.50 / $10. Microsoft AI quotes about $35 and $10 per 1,000 images.</p></div>
+    <div class="tile"><h4>MAI-Voice-2.1</h4><p class="small">$22 per 1M characters; MAI-Voice-2.1-Flash $15 (Microsoft AI announcement). SSML markup characters count too.</p></div>
+    <div class="tile"><h4>API Management</h4><p class="small">Developer about $48/month (no SLA), Basic v2 about $150 (10M calls included), Standard v2 about $700. Plus Application Insights / Log Analytics ingestion.</p></div>
+  </div>
+</section>
+<!-- ============ 3. MODEL POOL ============ -->
+<section class="sec" id="pool">
+  <div class="cover" style="min-height:170px">
+    <div class="eyebrow"><span class="num">3</span> Your own model pool</div>
+    <h2>GPT, Claude, DeepSeek, Grok and MAI behind one name</h2>
+    <p class="lead">Yes, you can define the pool. A model subset limits a deployment to the models you choose from model router's supported list. You can narrow the pool, but you can't add a model that isn't in it.</p>
+  </div>
+
+  <div class="card">
+    <div class="row" style="justify-content:space-between"><h3 style="margin:0">The pool: 45 models (version 2025-11-18, as of 18 Nov 2026)</h3><span class="small mut" id="livePool">Live subset: loading...</span></div>
+    <div id="poolGrid"></div>
+    <p class="tiny mut">Exact format, name and version values from Learn's supported-models table. <b>&#9733;</b> = in this demo's live subset (read from the gateway). Claude needs its own deployment first; Fireworks models need Fireworks enabled for the subscription. o4-mini retired on 19 Nov 2026 and left the pool.</p>
+  </div>
+
+  <h3 id="add-gpt-claude">Put GPT or Claude in the pool</h3>
+  <div class="grid g2">
+    <div class="card" style="margin:0">
+      <div class="kicker">GPT, DeepSeek, Grok, MAI, Llama</div>
+      <h4>Nothing to deploy: add it to the subset</h4>
+      <ol class="small">
+        <li>Foundry portal: catalog &gt; <b>model-router</b> &gt; <b>Deploy</b> &gt; <b>Custom settings</b> &gt; <b>Route to a subset of models</b> &gt; select the models. To change an existing deployment, send its full body again with the REST API.</li>
+        <li>REST: list the models in <code>properties.routing.models</code> with exact <code>format</code>, <code>name</code>, <code>version</code>, and send the <b>complete</b> body (sku, model and every routing value). Changes take up to five minutes.</li>
+        <li>This kit: <code>bash infra/pool.sh add gpt-6.1-sol</code> looks the model up in the regional pool and resends the body for you.</li>
+      </ol>
+<pre class="code"><button class="copy">Copy</button><span class="c"># Add a GPT model (real run below)</span>
+bash infra/pool.sh add gpt-6.1-sol
+<span class="c"># or by hand (Learn: Route to a subset of models)</span>
+az rest --method put --url "https://management.azure.com<span class="v">$FOUNDRY_ID</span>/deployments/model-router?api-version=2025-10-01-preview" \
+  --body '{"sku":{"name":"GlobalStandard","capacity":50},
+   "properties":{"model":{"format":"OpenAI","name":"model-router","version":"2025-11-18"},
+   "routing":{"mode":"balanced","models":[
+     {"format":"OpenAI","name":"gpt-5.6-luna","version":"2026-07-09"},
+     {"format":"OpenAI","name":"gpt-6.1-sol","version":"2026-09-29"},
+     {"format":"DeepSeek","name":"DeepSeek-V3.2","version":"1"},
+     {"format":"xAI","name":"grok-4-1-fast-reasoning","version":"1"}]}}}'</pre>
+      <figure class="shot"><img loading="lazy" src="assets/shots/c10-add-gpt.webp" alt="Put a GPT model in the pool: infra/pool.sh add gpt-6.1-sol looks up the exact format/name/version in the router pool, adds it to the subset and sends the full deployment body again. Nothing to deploy for GPT, DeepSeek or Grok."><figcaption><b>Azure Cloud Shell</b> &middot; Put a GPT model in the pool: infra/pool.sh add gpt-6.1-sol looks up the exact format/name/version in the router pool, adds it to the subset and sends the full deployment body again. Nothing to deploy for GPT, DeepSeek or Grok.</figcaption></figure>
+    </div>
+    <div class="card" style="margin:0">
+      <div class="kicker">Claude (Anthropic)</div>
+      <h4>Deploy it in the same resource first, then add it</h4>
+      <ol class="small">
+        <li>In the <b>same Foundry resource</b> as the router: catalog &gt; Claude model &gt; <b>Deploy</b> &gt; <b>Custom settings</b>.</li>
+        <li>Accept the Azure Marketplace terms and choose your industry (Anthropic gets this information).</li>
+        <li>Set <b>Model version</b> to <b>1: Hosted on Anthropic infrastructure</b>. The portal preselects <i>2: Hosted on Azure</i>, which model router doesn't use.</li>
+        <li>Keep <b>Global Standard</b>, matching the router deployment. A Data Zone router doesn't route to Claude.</li>
+        <li>Add <code>{"format":"Anthropic","name":"claude-sonnet-5","version":"1"}</code> to the subset. If the subset lists a Claude model that isn't deployed, the update fails with <code>InvalidResourceProperties</code>.</li>
+      </ol>
+<pre class="code"><button class="copy">Copy</button><span class="c"># Same thing from Cloud Shell. modelProviderData is Anthropic's attestation:</span>
+<span class="c"># it must describe your real organization (Learn: Deploy Claude with Bicep or Terraform)</span>
+export CLAUDE_ORGANIZATION_NAME=<span class="s">"Contoso Ltd"</span> CLAUDE_COUNTRY_CODE=<span class="s">US</span> CLAUDE_INDUSTRY=<span class="s">technology</span>
+bash infra/pool.sh add claude-sonnet-5
+bash infra/pool.sh test claude-sonnet-5   <span class="c"># one request restricted to Claude</span></pre>
+      <div class="note warn"><b>Needs a paid subscription that can buy Marketplace offers</b>Claude requires a paid Azure subscription with a billing account in a country where Anthropic sells it. CSP, credit-only, free-trial and sponsored subscriptions aren't supported. Our lab subscription is an internal one, so Azure refused the purchase in both the CLI and the portal (screenshots below). In an eligible subscription the same steps go through.</div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h4>Claude in the Foundry portal, step by step (real screenshots)</h4>
+    <ol class="steps">
+      <li><h4>Find Claude in the catalog</h4><figure class="shot"><img loading="lazy" src="assets/shots/f02-claude-catalog.webp" alt="Build &gt; Catalog &gt; Models, search &quot;claude&quot;: 17 Claude models. Each card shows where it is hosted - Anthropic infrastructure (version 1, the one model router uses) or Azure (version 2)."><figcaption><b>Microsoft Foundry portal</b> &middot; Build &gt; Catalog &gt; Models, search &quot;claude&quot;: 17 Claude models. Each card shows where it is hosted - Anthropic infrastructure (version 1, the one model router uses) or Azure (version 2).</figcaption></figure></li>
+      <li><h4>Open the model card</h4><figure class="shot"><img loading="lazy" src="assets/shots/f03-claude-card.webp" alt="The claude-haiku-5-5 model card opens on version 2 (Hosted on Azure). Model router only routes to the version in its pool table - version 1, Hosted on Anthropic infrastructure."><figcaption><b>Microsoft Foundry portal</b> &middot; The claude-haiku-5-5 model card opens on version 2 (Hosted on Azure). Model router only routes to the version in its pool table - version 1, Hosted on Anthropic infrastructure.</figcaption></figure></li>
+      <li><h4>Accept the Marketplace terms</h4><figure class="shot"><img loading="lazy" src="assets/shots/f04-claude-terms.webp" alt="Deploy &gt; Custom settings starts with the Azure Marketplace terms: Claude (even the Azure-hosted version) is offered by Anthropic through Azure Marketplace, and Anthropic asks for your industry."><figcaption><b>Microsoft Foundry portal</b> &middot; Deploy &gt; Custom settings starts with the Azure Marketplace terms: Claude (even the Azure-hosted version) is offered by Anthropic through Azure Marketplace, and Anthropic asks for your industry.</figcaption></figure></li>
+      <li><h4>Pick version 1 and Global Standard</h4><figure class="shot"><img loading="lazy" src="assets/shots/f05-claude-v1-settings.webp" alt="Custom settings: deployment name claude-haiku-5-5, Global Standard (it must match the router deployment type), Model version 1 - Hosted on Anthropic infrastructure (the portal preselects 2 - Hosted on Azure, which model router does not use)."><figcaption><b>Microsoft Foundry portal</b> &middot; Custom settings: deployment name claude-haiku-5-5, Global Standard (it must match the router deployment type), Model version 1 - Hosted on Anthropic infrastructure (the portal preselects 2 - Hosted on Azure, which model router does not use).</figcaption></figure></li>
+      <li><h4>Deploy - and what an ineligible subscription shows</h4><figure class="shot"><img loading="lazy" src="assets/shots/f06-claude-blocked-portal.webp" alt="Select Deploy. In this lab subscription Azure stops the Marketplace purchase: &quot;This subscription is internal or sandbox&quot; (UnsupportedForInternalSubscription, EAFreeOnlyWithPaidProduct). In a paid subscription that can buy Marketplace offers the deployment goes through."><figcaption><b>Microsoft Foundry portal</b> &middot; Select Deploy. In this lab subscription Azure stops the Marketplace purchase: &quot;This subscription is internal or sandbox&quot; (UnsupportedForInternalSubscription, EAFreeOnlyWithPaidProduct). In a paid subscription that can buy Marketplace offers the deployment goes through.</figcaption></figure><figure class="shot"><img loading="lazy" src="assets/shots/c09-claude-blocked.webp" alt="Adding Claude (infra/pool.sh add claude-sonnet-5) in this lab subscription: Azure refuses the Anthropic Marketplace purchase because the subscription is internal/sandbox (UnsupportedForInternalSubscription). Claude needs a paid subscription that can buy Marketplace offers - the same command works there."><figcaption><b>Azure Cloud Shell</b> &middot; Adding Claude (infra/pool.sh add claude-sonnet-5) in this lab subscription: Azure refuses the Anthropic Marketplace purchase because the subscription is internal/sandbox (UnsupportedForInternalSubscription). Claude needs a paid subscription that can buy Marketplace offers - the same command works there.</figcaption></figure></li>
+    </ol>
+  </div>
+
+  <h3>Narrow the pool for one request (preview)</h3>
+  <p>Send the header <code>Foundry-Features: ModelRouterControls=V1Preview</code> and a <code>routing_config</code> object. <code>models</code> takes names only and can only narrow the deployment's subset. Without the header, model router ignores <code>routing_config</code>. The response reports the mode and the models it tried in <code>model_selection_details</code>.</p>
+<pre class="code"><button class="copy">Copy</button>curl -X POST "https://<span class="v">&lt;resource&gt;</span>.openai.azure.com/openai/v1/chat/completions" \
+  -H "Authorization: Bearer $(az account get-access-token --resource https://cognitiveservices.azure.com --query accessToken -o tsv)" \
+  -H "Content-Type: application/json" -H "Foundry-Features: ModelRouterControls=V1Preview" \
+  -d '{"model":"model-router","messages":[{"role":"user","content":"In one short sentence, what is a model router?"}],
+       "routing_config":{"models":["gpt-5.6-luna","gpt-5.6-sol"]}}'
+<span class="c"># real answer in our smoke test: "model": "gpt-5.6-luna-2026-07-09",</span>
+<span class="c"># "model_router_details": {"mode":"balanced", "routing_trace":[{"attempts":[{"model":"gpt-5.6-luna","result":{"status":200}}]}]}</span></pre>
+
+  <h3 id="builder">Pool builder</h3>
+  <div class="card">
+    <p class="small mut" style="margin-top:0">Tick the models you want behind the router. The builder checks Learn's rules and writes the request body and the kit command.</p>
+    <div class="row" style="gap:8px;margin-bottom:6px"><span class="small"><b>Mode</b></span>
+      <select id="pbMode" style="width:auto"><option>balanced</option><option>quality</option><option>cost</option></select>
+      <span class="small"><b>Deployment type</b></span>
+      <select id="pbSku" style="width:auto"><option value="GlobalStandard">Global Standard</option><option value="DataZoneStandard">Data Zone Standard</option></select>
+      <button class="btn quiet sm" id="pbDemo">Load this demo's subset</button></div>
+    <div id="pbGrid"></div>
+    <div id="pbWarn"></div>
+<pre class="code" id="pbOut"><button class="copy">Copy</button><code></code></pre>
+  </div>
+</section>
+<!-- ============ 4. AI GATEWAY + MODEL ROUTER ============ -->
+<section class="sec" id="gateway">
+  <div class="cover" style="min-height:170px">
+    <div class="eyebrow"><span class="num">4</span> AI gateway + model router</div>
+    <h2>Put a gateway in front of the router</h2>
+    <p class="lead">The browser never holds a Foundry key. Azure API Management checks who is calling, whether they're approved and how many tokens they may use, then calls model router with its own managed identity.</p>
+  </div>
+
+  <div class="grid g2">
+    <div class="card" style="margin:0"><div class="kicker">What this demo uses</div><h4>Azure API Management as the AI gateway</h4>
+      <p class="small">API Management's GenAI gateway capabilities: <code>llm-token-limit</code>, <code>llm-emit-token-metric</code>, managed identity to Foundry, backends, products with approval, and XML policies such as <code>validate-jwt</code> for Google and Microsoft account tokens and <code>cors</code> for GitHub Pages. Basic v2 tier, East US 2.</p></div>
+    <div class="card" style="margin:0"><div class="kicker">The alternative</div><h4>Azure AI Gateway with automatic model selection <span class="pill prev">preview</span></h4>
+      <p class="small">An AI Gateway alias with automatic model selection uses model router to choose among the models behind the alias. While it's in preview there's no model router routing fee (AI Gateway has its own charges). Good when teams already route traffic through AI Gateway; this demo needs custom sign-in policies, so it uses API Management.</p></div>
+  </div>
+
+  <h3 id="walk" style="margin-top:22px">Click through a request</h3>
+  <div class="card" style="padding:14px">
+    <svg id="gwsvg" viewBox="0 0 1100 560" role="img" aria-label="Architecture: browser, sign-in, API Management policies, model router, MAI image and voice, Application Insights, approval console">
+      <defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#8FA3BF"/></marker>
+        <marker id="ahb" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#0078D4"/></marker></defs>
+      <!-- groups -->
+      <rect class="grp" x="290" y="96" width="350" height="400" rx="16"/>
+      <text class="t2" x="306" y="118">Azure API Management - Basic v2 - East US 2</text>
+      <rect class="grp" x="690" y="40" width="390" height="340" rx="16"/>
+      <text class="t2" x="706" y="62">Microsoft Foundry - fdy-contoso-router - East US 2</text>
+      <rect class="grp" x="690" y="400" width="190" height="140" rx="16"/>
+      <text class="t2" x="704" y="420">Foundry - East US (media)</text>
+      <!-- edges -->
+      <path class="edge" id="e1" d="M115 222 V150" marker-end="url(#ah)"/>
+      <path class="edge" id="e2" d="M190 262 H300" marker-end="url(#ah)"/>
+      <path class="edge" id="e3" d="M630 200 H720" marker-end="url(#ah)"/>
+      <path class="edge" id="e4" d="M880 200 C 920 200, 920 150, 940 150" marker-end="url(#ah)"/>
+      <path class="edge" id="e5" d="M630 330 C 670 330, 680 470, 712 470" marker-end="url(#ah)"/>
+      <path class="edge" id="e6" d="M630 300 C 680 300, 700 320, 720 320" marker-end="url(#ah)"/>
+      <path class="edge" id="e7" d="M560 480 C 600 520, 860 525, 910 512" marker-end="url(#ah)"/>
+      <path class="edge" id="e8" d="M190 450 H300" marker-end="url(#ah)"/>
+      <path class="edge" id="e9" d="M465 480 V505" marker-end="url(#ah)"/>
+      <!-- nodes -->
+      <g class="node" id="nBrowser"><rect class="box" x="40" y="222" width="150" height="82" rx="12"/><image href="assets/icons/browser.svg" x="52" y="236" width="30" height="30"/><text class="t1" x="90" y="250">AI Studio</text><text class="t2" x="90" y="266">GitHub Pages</text><text class="t2" x="52" y="290">static site, no secrets</text></g>
+      <g class="node" id="nIdp"><rect class="box" x="40" y="58" width="150" height="92" rx="12"/><image href="assets/icons/external-identities.svg" x="52" y="70" width="30" height="30"/><text class="t1" x="90" y="84">Sign-in</text><text class="t2" x="90" y="100">Google (Gmail)</text><text class="t2" x="52" y="120">Microsoft account</text><text class="t2" x="52" y="136">(Outlook.com) via Entra</text></g>
+      <g class="node" id="nAdmin"><rect class="box" x="40" y="410" width="150" height="82" rx="12"/><image href="assets/icons/users.svg" x="52" y="424" width="30" height="30"/><text class="t1" x="90" y="438">Approver</text><text class="t2" x="90" y="454">admin console</text><text class="t2" x="52" y="478">Entra ID, Approver role</text></g>
+      <g class="node" id="nApim"><rect class="box" x="300" y="130" width="330" height="330" rx="14"/><image href="assets/icons/apim.svg" x="314" y="142" width="30" height="30"/><text class="t1" x="352" y="156">apim-contoso-ai</text><text class="t2" x="352" y="172">APIs: /studio  /ai  /admin</text></g>
+      <g class="pol" id="pCors"><rect x="316" y="188" width="298" height="30" rx="8"/><text x="330" y="208">1  cors - only the GitHub Pages origin</text></g>
+      <g class="pol" id="pJwt"><rect x="316" y="224" width="298" height="30" rx="8"/><text x="330" y="244">2  validate-jwt - Google or Microsoft token</text></g>
+      <g class="pol" id="pSub"><rect x="316" y="260" width="298" height="30" rx="8"/><text x="330" y="280">3  approval = active subscription key</text></g>
+      <g class="pol" id="pLim"><rect x="316" y="296" width="298" height="30" rx="8"/><text x="330" y="316">4  llm-token-limit / rate + quota per user</text></g>
+      <g class="pol" id="pMi"><rect x="316" y="332" width="298" height="30" rx="8"/><text x="330" y="352">5  managed identity to Foundry (no keys)</text></g>
+      <g class="pol" id="pMet"><rect x="316" y="368" width="298" height="30" rx="8"/><text x="330" y="388">6  llm-emit-token-metric</text></g>
+      <g class="pol" id="pAdm"><rect x="316" y="414" width="298" height="30" rx="8"/><text x="330" y="434">admin API: validate-jwt (Approver) + ARM</text></g>
+      <g class="node" id="nRouter"><rect class="box" x="720" y="170" width="160" height="62" rx="12"/><image href="assets/icons/foundry.svg" x="732" y="184" width="30" height="30"/><text class="t1" x="770" y="198">model-router</text><text class="t2" x="770" y="214">Balanced, subset</text></g>
+      <g class="node" id="nModels"><rect class="box" x="940" y="80" width="126" height="230" rx="12"/><text class="t1" x="952" y="102">Pool subset</text>
+        <text class="t2" x="952" y="126">GPT-5.4-mini</text><text class="t2" x="952" y="146">GPT-5.6-luna</text><text class="t2" x="952" y="166">GPT-5.6-sol</text><text class="t2" x="952" y="186">GPT-6.1-sol</text><text class="t2" x="952" y="206">DeepSeek-V3.2</text><text class="t2" x="952" y="226">Grok 4.1 Fast</text><text class="t2" x="952" y="252" style="fill:#A4262C">Claude: deploy</text><text class="t2" x="952" y="268" style="fill:#A4262C">first (paid sub)</text></g>
+      <g class="node" id="nSpeech"><rect class="box" x="720" y="296" width="200" height="62" rx="12"/><image href="assets/icons/speech.svg" x="732" y="310" width="30" height="30"/><text class="t1" x="770" y="324">MAI-Voice-2.1</text><text class="t2" x="770" y="340">Azure Speech TTS</text></g>
+      <g class="node" id="nImg"><rect class="box" x="712" y="440" width="150" height="62" rx="12"/><image href="assets/icons/cognitive.svg" x="722" y="454" width="30" height="30"/><text class="t1" x="760" y="468">MAI-Image-2.7</text><text class="t2" x="760" y="484">+ Flash</text></g>
+      <g class="node" id="nAppi"><rect class="box" x="910" y="478" width="170" height="62" rx="12"/><image href="assets/icons/app-insights.svg" x="922" y="492" width="30" height="30"/><text class="t1" x="960" y="506">App Insights</text><text class="t2" x="960" y="522">token metrics, logs</text></g>
+      <g class="node" id="nArm"><rect class="box" x="380" y="505" width="170" height="44" rx="12"/><image href="assets/icons/arm.svg" x="390" y="512" width="28" height="28"/><text class="t1" x="426" y="526">Resource Manager</text><text class="t2" x="426" y="541">subscription states</text></g>
+      <circle id="gwDot" r="7" class="dot" opacity="0"/>
+    </svg>
+    <div class="walk">
+      <div class="panel" id="wPanel"><h4 id="wTitle"></h4><div id="wText" class="small"></div></div>
+      <div class="panel"><div class="kicker">Policy or call</div><pre class="code" style="margin:6px 0 0;max-height:240px"><code id="wCode"></code></pre></div>
+    </div>
+    <div class="nav walk" style="display:flex;grid-template-columns:none">
+      <button class="btn quiet sm" id="wPrev">&#8592; Back</button><button class="btn sm" id="wNext">Next &#8594;</button>
+      <button class="btn ghost sm" id="wPlay">Play all</button><div class="dots" id="wDots"></div><span class="small mut" id="wCount"></span>
+    </div>
+  </div>
+
+  <h3 id="liveflow" style="margin-top:22px">Live flow: talk to the real gateway</h3>
+  <div class="card live">
+    <p class="small" style="margin-top:0">These buttons call <code id="gwUrl">the gateway</code> from your browser right now. Anyone can read the router settings; model calls need a signed-in, approved user, so the second button shows the gateway refusing an anonymous call. For the full signed-in flow with the model that answered, open the <a href="demo/">live demo</a>.</p>
+    <div class="row"><button class="btn" id="lfInfo">Read the live routing settings</button><button class="btn ghost" id="lfDeny">Call a model without signing in</button><button class="btn quiet" id="lfClear">Clear</button></div>
+<pre class="code" id="lfOut"><code>// results appear here</code></pre>
+  </div>
+</section>
+<!-- ============ 5. LIVE DEMO AND DEPLOY ============ -->
+<section class="sec" id="deploy">
+  <div class="cover" style="min-height:170px">
+    <div class="eyebrow"><span class="num">5</span> Live demo and deployment</div>
+    <h2>Contoso AI Studio: sign in, get approved, create</h2>
+    <p class="lead">A static GitHub Pages app for chat (model router), images (MAI-Image), voice (MAI-Voice-2.1) and a narrated video, behind the API Management gateway in East US 2. Users sign in with Gmail or Outlook.com; an administrator approves them in the approval console.</p>
+    <div class="cta" style="display:flex;gap:10px;flex-wrap:wrap;margin-top:12px"><a class="btn" href="demo/">Open the live demo</a><a class="btn ghost" href="admin/">Approval console (admins)</a></div>
+  </div>
+
+  <h3 id="try">Try the demo</h3>
+  <ol class="steps">
+    <li><h4>Sign in with Google or a Microsoft account</h4><p class="small">Gmail and other Google accounts use Google Identity Services. Outlook.com, Hotmail and Live accounts use the Microsoft identity platform (personal accounts). The page never sees a password.</p></li>
+    <li><h4>Request access</h4><p class="small">Agree that your name and email are stored with the request, then select <b>Request access</b>. The gateway records it as an API Management subscription in the <i>submitted</i> state.</p></li>
+    <li><h4>An administrator approves you</h4><p class="small">Approvers sign in to the <a href="admin/">approval console</a> with their Contoso work account (Approver app role). Approve makes the subscription <i>active</i>; decline or suspend blocks the user at the gateway.</p></li>
+    <li><h4>Chat through model router</h4><p class="small">Every answer shows the model that answered, its tokens and time. The live flow panel animates the path and shows the gateway's limits. Narrow a request to GPT only, or change the mode, with the per-request controls (preview).</p></li>
+    <li><h4>Create images, speech and a narrated video</h4><p class="small">MAI-Image-2.7 (or Flash) draws images; MAI-Voice-2.1 speaks English or Bahasa Indonesia. There is no MAI video model, so the video tab composes one from a model router storyboard, three MAI images and MAI-Voice narration, recorded in your browser.</p></li>
+  </ol>
+
+  <div class="card">
+    <h3 style="margin-top:0">What's deployed</h3>
+    <div class="scroll"><table class="tbl">
+      <tr><th>Resource</th><th>Name (lab)</th><th>Why</th></tr>
+      <tr><td>Microsoft Foundry resource + project</td><td><code>fdy-contoso-router-f2539</code> / <code>proj-model-router</code>, East US 2</td><td>model-router deployment (Global Standard, 50 units, Balanced, 6-model subset) and MAI-Voice-2.1 through Azure Speech. Keys disabled: Microsoft Entra ID only.</td></tr>
+      <tr><td>Foundry resource (media)</td><td><code>fdy-contoso-media-f2539</code>, East US</td><td>MAI-Image-2.7 and MAI-Image-2.7-Flash weren't offered in East US 2 for this subscription, so the script used East US.</td></tr>
+      <tr><td>API Management Basic v2</td><td><code>apim-contoso-ai-f2539</code></td><td>The AI gateway: APIs <code>/studio</code>, <code>/ai</code>, <code>/admin</code>; product <i>Contoso AI Studio</i> (approval required); system-assigned managed identity.</td></tr>
+      <tr><td>Application Insights + Log Analytics</td><td><code>appi-</code> / <code>log-contoso-router-f2539</code></td><td>Gateway logs and token metrics (namespace <code>contoso-ai-studio</code>).</td></tr>
+      <tr><td>Entra app registrations</td><td><i>Contoso AI Studio - personal accounts</i>, <i>- admin console</i></td><td>Outlook.com sign-in (scope <code>access_as_user</code>); approvers (app role <code>Approver</code>, assignment required).</td></tr>
+      <tr><td>Google OAuth client</td><td><i>contoso-ai-studio-web</i> in Google Cloud project <i>contoso-model-router-demo</i></td><td>Sign in with Google. JavaScript origin <code>https://ibranibeny.github.io</code> only; no client secret used.</td></tr>
+    </table></div>
+  </div>
+
+  <h3 id="runbook">Deployment runbook (screenshot for every step)</h3>
+  <div class="note"><b>Before you start</b>An Azure subscription where you can create resources and role assignments (Owner, or Contributor + User Access Administrator), permission to register applications in Microsoft Entra ID, model router Global Standard quota in your region, a GitHub account and a Google account. Claude additionally needs a paid subscription that can buy Azure Marketplace offers.</div>
+
+  <h4 style="margin-top:18px">A. Google sign-in client (one time, free)</h4>
+  <ol class="steps">
+    <li><h4>Create a Google Cloud project</h4><figure class="shot"><img loading="lazy" src="assets/shots/g01-new-project.webp" alt="Create a Google Cloud project for the Sign in with Google client (project ID contoso-model-router-demo)."><figcaption><b>Google Cloud</b> &middot; Create a Google Cloud project for the Sign in with Google client (project ID contoso-model-router-demo).</figcaption></figure></li>
+    <li><h4>Google Auth Platform: app information</h4><figure class="shot"><img loading="lazy" src="assets/shots/g02-app-info.webp" alt="Google Auth Platform &gt; Get started: App name &quot;Contoso AI Studio Demo&quot; and the user support email."><figcaption><b>Google Cloud</b> &middot; Google Auth Platform &gt; Get started: App name &quot;Contoso AI Studio Demo&quot; and the user support email.</figcaption></figure></li>
+    <li><h4>Audience: External</h4><figure class="shot"><img loading="lazy" src="assets/shots/g03-audience-external.webp" alt="Audience: External, so any Google account can sign in (after you publish the app)."><figcaption><b>Google Cloud</b> &middot; Audience: External, so any Google account can sign in (after you publish the app).</figcaption></figure></li>
+    <li><h4>Create a Web application client with the GitHub Pages origin</h4><figure class="shot"><img loading="lazy" src="assets/shots/g04-web-client-origin.webp" alt="Clients &gt; Create client: Web application, Authorized JavaScript origin https://ibranibeny.github.io (scheme + host only, no path). No redirect URI or client secret is needed for Sign in with Google."><figcaption><b>Google Cloud</b> &middot; Clients &gt; Create client: Web application, Authorized JavaScript origin https://ibranibeny.github.io (scheme + host only, no path). No redirect URI or client secret is needed for Sign in with Google.</figcaption></figure></li>
+    <li><h4>Copy the client ID</h4><figure class="shot"><img loading="lazy" src="assets/shots/g05-client-created.webp" alt="The client is created. Copy the Client ID into the demo config. The client secret is not used by a browser-only Sign in with Google flow (redacted here)."><figcaption><b>Google Cloud</b> &middot; The client is created. Copy the Client ID into the demo config. The client secret is not used by a browser-only Sign in with Google flow (redacted here).</figcaption></figure></li>
+    <li><h4>Branding: home page, privacy policy and terms</h4><figure class="shot"><img loading="lazy" src="assets/shots/g06-branding-links.webp" alt="Branding: home page, privacy policy and terms links on the GitHub Pages site; authorized domain ibranibeny.github.io was added automatically from the client origin."><figcaption><b>Google Cloud</b> &middot; Branding: home page, privacy policy and terms links on the GitHub Pages site; authorized domain ibranibeny.github.io was added automatically from the client origin.</figcaption></figure></li>
+    <li><h4>Publish the app</h4><figure class="shot"><img loading="lazy" src="assets/shots/g07-push-to-production.webp" alt="Audience &gt; Publish app &gt; Confirm: &quot;Push to production&quot; makes Sign in with Google available to any Google account. No verification is needed because the app has no logo and only uses the basic openid/email/profile scopes."><figcaption><b>Google Cloud</b> &middot; Audience &gt; Publish app &gt; Confirm: &quot;Push to production&quot; makes Sign in with Google available to any Google account. No verification is needed because the app has no logo and only uses the basic openid/email/profile scopes.</figcaption></figure></li>
+    <li><h4>Check it's in production</h4><figure class="shot"><img loading="lazy" src="assets/shots/g08-in-production.webp" alt="Publishing status is now In production with user type External."><figcaption><b>Google Cloud</b> &middot; Publishing status is now In production with user type External.</figcaption></figure></li>
+  </ol>
+
+  <h4>B. Repository and Cloud Shell</h4>
+  <ol class="steps">
+    <li><h4>Create the GitHub repository</h4><figure class="shot"><img loading="lazy" src="assets/shots/h01-new-repo.webp" alt="Create a public repository foundry-model-router-workshop under your account, with a README so the main branch exists."><figcaption><b>GitHub</b> &middot; Create a public repository foundry-model-router-workshop under your account, with a README so the main branch exists.</figcaption></figure></li>
+    <li><h4>Open Azure Cloud Shell (Bash) and clone the kit</h4>
+<pre class="code"><button class="copy">Copy</button>git clone https://github.com/ibranibeny/foundry-model-router-workshop.git
+cd foundry-model-router-workshop
+bash infra/deploy.sh 2>&amp;1 | tee ~/deploy.log      <span class="c"># all steps, or run them one by one as below</span></pre><figure class="shot"><img loading="lazy" src="assets/shots/c01-cloud-shell.webp" alt="Open Azure Cloud Shell (Bash) in the portal, signed in as the lab admin. Ephemeral sessions are fine: every step saves its outputs to ~/.contoso-model-router.env."><figcaption><b>Azure Cloud Shell</b> &middot; Open Azure Cloud Shell (Bash) in the portal, signed in as the lab admin. Ephemeral sessions are fine: every step saves its outputs to ~/.contoso-model-router.env.</figcaption></figure></li>
+  </ol>
+
+  <h4>C. Deploy, step by step</h4>
+  <ol class="steps">
+    <li><h4>Foundry resource and project</h4><pre class="code"><button class="copy">Copy</button>bash infra/01-foundry.sh</pre><figure class="shot"><img loading="lazy" src="assets/shots/c02-step1-foundry.webp" alt="Step 1 (infra/01-foundry.sh): resource group, Microsoft Foundry resource with keys disabled (Microsoft Entra ID only), a project, and data-plane roles for you."><figcaption><b>Azure Cloud Shell</b> &middot; Step 1 (infra/01-foundry.sh): resource group, Microsoft Foundry resource with keys disabled (Microsoft Entra ID only), a project, and data-plane roles for you.</figcaption></figure></li>
+    <li><h4>Model router with a custom subset, and MAI image models</h4><pre class="code"><button class="copy">Copy</button>bash infra/02-models.sh
+bash infra/pool.sh show</pre><p class="small">The script reads the regional pool from the models API, builds the subset (GPT, DeepSeek, Grok), drops any model your subscription can't use yet (here <code>mai-code-2-flash</code>), and falls back to East US for MAI-Image when East US 2 doesn't offer it.</p><figure class="shot"><img loading="lazy" src="assets/shots/c03-step2-router-subset.webp" alt="Step 2 (infra/02-models.sh): model-router 2025-11-18, Global Standard, 50 units, Balanced mode, a 5-model subset (GPT-5.4-mini, GPT-5.6-luna, GPT-5.6-sol, DeepSeek-V3.2, Grok 4.1 Fast). infra/pool.sh show prints it at any time."><figcaption><b>Azure Cloud Shell</b> &middot; Step 2 (infra/02-models.sh): model-router 2025-11-18, Global Standard, 50 units, Balanced mode, a 5-model subset (GPT-5.4-mini, GPT-5.6-luna, GPT-5.6-sol, DeepSeek-V3.2, Grok 4.1 Fast). infra/pool.sh show prints it at any time.</figcaption></figure><figure class="shot"><img loading="lazy" src="assets/shots/c04-step2-mai-image.webp" alt="Step 2 (continued): MAI-Image-2.7 is not offered in East US 2, so the script creates a second Foundry resource in East US for mai-image (MAI-Image-2.7) and mai-image-flash (MAI-Image-2.7-Flash). MAI-Voice-2.1 needs no deployment."><figcaption><b>Azure Cloud Shell</b> &middot; Step 2 (continued): MAI-Image-2.7 is not offered in East US 2, so the script creates a second Foundry resource in East US for mai-image (MAI-Image-2.7) and mai-image-flash (MAI-Image-2.7-Flash). MAI-Voice-2.1 needs no deployment.</figcaption></figure></li>
+    <li><h4>Entra app registrations</h4><pre class="code"><button class="copy">Copy</button>bash infra/03-entra.sh</pre><figure class="shot"><img loading="lazy" src="assets/shots/c05-step3-entra.webp" alt="Step 3 (infra/03-entra.sh): two Microsoft Entra app registrations - &quot;personal accounts&quot; (Outlook.com sign-in, scope access_as_user) and &quot;admin console&quot; (single tenant, Approver app role assigned to the lab admin, assignment required)."><figcaption><b>Azure Cloud Shell</b> &middot; Step 3 (infra/03-entra.sh): two Microsoft Entra app registrations - &quot;personal accounts&quot; (Outlook.com sign-in, scope access_as_user) and &quot;admin console&quot; (single tenant, Approver app role assigned to the lab admin, assignment required).</figcaption></figure></li>
+    <li><h4>API Management, monitoring and managed identity roles</h4><pre class="code"><button class="copy">Copy</button>bash infra/04-apim.sh</pre><figure class="shot"><img loading="lazy" src="assets/shots/c06-step4-apim.webp" alt="Step 4 (infra/04-apim.sh): Log Analytics + Application Insights, Azure API Management Basic v2 with a system-assigned managed identity, and the roles that identity needs - no keys anywhere."><figcaption><b>Azure Cloud Shell</b> &middot; Step 4 (infra/04-apim.sh): Log Analytics + Application Insights, Azure API Management Basic v2 with a system-assigned managed identity, and the roles that identity needs - no keys anywhere.</figcaption></figure></li>
+    <li><h4>Gateway APIs, policies and the approval product</h4><pre class="code"><button class="copy">Copy</button>bash infra/05-gateway.sh</pre><p class="small">Copy the printed <code>window.STUDIO_CONFIG</code> into <code>config.js</code> in the repository. It holds public identifiers only.</p><figure class="shot"><img loading="lazy" src="assets/shots/c07-step5-gateway.webp" alt="Step 5 (infra/05-gateway.sh): named values, Foundry backends, the sign-in policy fragment, global CORS, the studio / ai / admin APIs with their policies, the approval-required product, token metrics to Application Insights, and the public config.js for the site."><figcaption><b>Azure Cloud Shell</b> &middot; Step 5 (infra/05-gateway.sh): named values, Foundry backends, the sign-in policy fragment, global CORS, the studio / ai / admin APIs with their policies, the approval-required product, token metrics to Application Insights, and the public config.js for the site.</figcaption></figure></li>
+    <li><h4>Smoke tests</h4><pre class="code"><button class="copy">Copy</button>bash infra/06-smoke.sh</pre><figure class="shot"><img loading="lazy" src="assets/shots/c08-step6-smoke.webp" alt="Step 6 (infra/06-smoke.sh): model router answers (Grok 4.1 Fast won all three prompts in Balanced mode), per-request controls work (mode=cost; GPT-only picked gpt-5.6-luna), MAI-Image and MAI-Voice answer, and the gateway passes CORS and blocks unsigned calls with 401. 11 passed, 0 failed."><figcaption><b>Azure Cloud Shell</b> &middot; Step 6 (infra/06-smoke.sh): model router answers (Grok 4.1 Fast won all three prompts in Balanced mode), per-request controls work (mode=cost; GPT-only picked gpt-5.6-luna), MAI-Image and MAI-Voice answer, and the gateway passes CORS and blocks unsigned calls with 401. 11 passed, 0 failed.</figcaption></figure></li>
+  </ol>
+
+  <h4>D. Check it in the Foundry portal</h4>
+  <ol class="steps">
+    <li><h4>Open the project in the new Foundry portal</h4><figure class="shot"><img loading="lazy" src="assets/shots/f01-foundry-home.webp" alt="Open the project proj-model-router in the new Foundry portal (ai.azure.com, New Foundry on). API key authentication is disabled: everything here uses Microsoft Entra ID."><figcaption><b>Microsoft Foundry portal</b> &middot; Open the project proj-model-router in the new Foundry portal (ai.azure.com, New Foundry on). API key authentication is disabled: everything here uses Microsoft Entra ID.</figcaption></figure></li>
+    <li><h4>See the model-router deployment</h4><figure class="shot"><img loading="lazy" src="assets/shots/f07-foundry-deployments.webp" alt="Build &gt; Models &gt; Deployments: the model-router deployment (2025-11-18, Global Standard) is Succeeded and uses Microsoft Entra ID only (API key authentication is disabled)."><figcaption><b>Microsoft Foundry portal</b> &middot; Build &gt; Models &gt; Deployments: the model-router deployment (2025-11-18, Global Standard) is Succeeded and uses Microsoft Entra ID only (API key authentication is disabled).</figcaption></figure></li>
+    <li><h4>Chat with it in the playground</h4><figure class="shot"><img loading="lazy" src="assets/shots/f08-playground-router.webp" alt="Open in playground: you chat with the deployment name model-router, and the reply footer names the model that answered - here gpt-5.6-luna-2026-07-09 for a coding prompt (4 s, 674 tokens)."><figcaption><b>Microsoft Foundry portal</b> &middot; Open in playground: you chat with the deployment name model-router, and the reply footer names the model that answered - here gpt-5.6-luna-2026-07-09 for a coding prompt (4 s, 674 tokens).</figcaption></figure></li>
+  </ol>
+
+  <h4>E. Publish the site and approve the first user</h4>
+  <ol class="steps">
+    <li><h4>Turn on GitHub Pages (main branch, root)</h4></li>
+    <li><h4>Sign in to the approval console and approve</h4><p class="small">See <a href="#try">Try the demo</a> step 3.</p></li>
+  </ol>
+
+  <h4>Clean up</h4>
+<pre class="code"><button class="copy">Copy</button>az group delete -n rg-contoso-model-router --yes --no-wait
+az ad app delete --id <span class="v">$MSA_APP_ID</span>; az ad app delete --id <span class="v">$ADMIN_APP_ID</span>
+<span class="c"># Google Cloud console: delete the OAuth client or the project contoso-model-router-demo</span></pre>
+</section>
+
+<!-- ============ FAQ ============ -->
+<section class="sec" id="faq">
+  <h2>FAQ</h2>
+  <div class="card">
+    <h4>Do we need access to the Google Cloud console for single sign-on?</h4>
+    <p class="small">Yes, but only once, and only the person who sets up the demo. Every "Sign in with Google" button needs an OAuth client ID that's created in a Google Cloud project (Google Auth Platform). That's free and takes about ten minutes (steps A1 to A8). The same is true if you federate Google through Microsoft Entra External ID: Google still issues the client ID. People who try the demo never need Google Cloud; they only need their own Google account. Outlook.com sign-in needs no Google setup; it uses the Entra app registration.</p>
+    <h4>Why does the browser need a subscription key at all?</h4>
+    <p class="small">It's how API Management enforces approval with no extra lookups: only <i>active</i> subscriptions are accepted. The key is issued only to the signed-in user it belongs to, and the policy rejects it with anyone else's token.</p>
+    <h4>Can I use Microsoft Entra External ID instead of my own sign-in code?</h4>
+    <p class="small">Yes. External ID can federate Google and other identity providers and issue one token type to the gateway. This demo keeps both identity providers direct to show what the gateway validates.</p>
+    <h4>Is there an MAI video model?</h4>
+    <p class="small">No. As of 2 Dec 2026 Microsoft Foundry has MAI text, image, voice and transcription models but no MAI video generation model, so the demo composes a video from MAI images and MAI-Voice narration in the browser.</p>
+    <h4>Which model answered my last request?</h4>
+    <p class="small">The response's <code>model</code> field (the gateway copies it to <code>x-gw-model</code>), the Foundry deployment's Monitor tab, or Azure Monitor metrics split by model name.</p>
+  </div>
+</section>
+
+<!-- ============ SOURCES ============ -->
+<section class="sec" id="sources">
+  <h2>Sources and status</h2>
+  <div class="grid g2">
+    <div class="card" style="margin:0"><h4>Microsoft Learn</h4><ul class="small">
+      <li><a href="https://learn.microsoft.com/azure/foundry/openai/concepts/model-router">What is model router in Microsoft Foundry?</a></li>
+      <li><a href="https://learn.microsoft.com/azure/foundry/openai/how-to/model-router-configure">Deploy and configure model router</a> (subset, Claude, capacity)</li>
+      <li><a href="https://learn.microsoft.com/azure/foundry/openai/concepts/model-router-models">Supported models, regions, and versions for model router</a></li>
+      <li><a href="https://learn.microsoft.com/azure/foundry/openai/how-to/model-router-routing-controls">Control model router routing per request (preview)</a></li>
+      <li><a href="https://learn.microsoft.com/azure/foundry/foundry-models/how-to/use-foundry-models-claude">Deploy and use Claude models in Microsoft Foundry</a></li>
+      <li><a href="https://learn.microsoft.com/azure/developer/ai/how-to/deploy-claude-foundry">Deploy Claude models using Bicep or Terraform</a></li>
+      <li><a href="https://learn.microsoft.com/azure/api-management/genai-gateway-capabilities">AI gateway capabilities in Azure API Management</a></li>
+      <li><a href="https://learn.microsoft.com/azure/api-management/llm-token-limit-policy">llm-token-limit</a>, <a href="https://learn.microsoft.com/azure/api-management/llm-emit-token-metric-policy">llm-emit-token-metric</a>, <a href="https://learn.microsoft.com/azure/api-management/validate-jwt-policy">validate-jwt</a>, <a href="https://learn.microsoft.com/azure/api-management/cors-policy">cors</a>, <a href="https://learn.microsoft.com/azure/api-management/authentication-managed-identity-policy">authentication-managed-identity</a></li>
+      <li><a href="https://learn.microsoft.com/azure/api-management/api-management-policy-expressions">API Management policy expressions</a></li>
+      <li><a href="https://learn.microsoft.com/entra/identity-platform/v2-oauth2-auth-code-flow">Microsoft identity platform: authorization code flow (PKCE)</a></li>
+      <li><a href="https://learn.microsoft.com/azure/ai-services/speech-service/rest-text-to-speech">Text to speech REST API</a></li>
+    </ul></div>
+    <div class="card" style="margin:0"><h4>What was verified live, and what wasn't</h4><div class="scroll"><table class="tbl" style="box-shadow:none">
+      <tr><th>Item</th><th>Status</th></tr>
+      <tr><td>model-router deployment, subset, Balanced, 50 units (East US 2)</td><td><span class="pill ga">verified</span></td></tr>
+      <tr><td>Per-request controls: mode=cost, models=[GPT]</td><td><span class="pill ga">verified</span> <span class="pill prev">preview</span></td></tr>
+      <tr><td>Adding a GPT model to the subset</td><td><span class="pill ga">verified</span></td></tr>
+      <tr><td>Claude deployment</td><td><span class="pill bad">blocked here</span> internal subscription can't buy Marketplace offers</td></tr>
+      <tr><td>mai-code-2-flash in the subset</td><td><span class="pill warn">no access yet</span> for this subscription</td></tr>
+      <tr><td>MAI-Image-2.7 + Flash (East US), MAI-Voice-2.1 (East US 2)</td><td><span class="pill ga">verified</span></td></tr>
+      <tr><td>Gateway: CORS, 401 without sign-in, live router info</td><td><span class="pill ga">verified</span></td></tr>
+      <tr><td>Sign-in, approval, chat, image, voice, video in the app</td><td id="e2eStatus"><span class="pill warn">see demo section</span></td></tr>
+      <tr><td>Prices</td><td>Azure Retail Prices API, 2 Dec 2026; MAI-Voice from the Microsoft AI announcement</td></tr>
+    </table></div></div>
+  </div>
+</section>
+</main>
+</div>
+<footer class="foot"><div class="wrap row" style="justify-content:space-between"><span>Contoso AI Studio workshop. Contoso is a fictitious company. Not an official Microsoft document; check Microsoft Learn for the latest.</span><span><a href="privacy.html">Privacy and terms</a> &middot; <a href="https://github.com/ibranibeny/foundry-model-router-workshop">GitHub</a></span></div></footer>
+<div class="lightbox" id="lb"><img alt=""></div>
+<script>
+(function () {
+  var CFG = window.STUDIO_CONFIG || {}, GW = (CFG.gateway || '').replace(/\/$/, '');
+  var $ = function (s, r) { return (r || document).querySelector(s); }, $$ = function (s, r) { return Array.prototype.slice.call((r || document).querySelectorAll(s)); };
+  var NS = 'http://www.w3.org/2000/svg';
+  function el(tag, attrs, parent) { var e = document.createElementNS(NS, tag); for (var k in attrs) e.setAttribute(k, attrs[k]); if (parent) parent.appendChild(e); return e; }
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+  var reduce = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  /* ---------- pool data (Learn, supported models, 18 Nov 2026) ---------- */
+  var POOL = [
+    ['OpenAI', [['gpt-6.1-terra','2026-10-26'],['gpt-6.1-sol','2026-09-29'],['gpt-6-luna','2026-09-22'],['gpt-6-sol','2026-09-22'],['gpt-6-astra','2026-09-03'],['gpt-5.6-luna','2026-07-09'],['gpt-5.6-sol','2026-07-09'],['gpt-5.6-terra','2026-07-09'],['gpt-5.5','2026-04-24'],['gpt-5.4-mini','2026-03-17'],['gpt-5.4-nano','2026-03-17'],['gpt-5.4','2026-03-05'],['gpt-5.2','2025-12-11'],['gpt-5.1','2025-11-13'],['gpt-5','2025-08-07'],['gpt-5-mini','2025-08-07'],['gpt-5-nano','2025-08-07'],['o4-mini','2025-04-16','retired 19 Nov 2026'],['gpt-4.1','2025-04-14'],['gpt-4.1-mini','2025-04-14'],['gpt-4.1-nano','2025-04-14'],['gpt-4o','2024-11-20'],['gpt-4o-mini','2024-07-18'],['gpt-oss-120b','1',null,'OpenAI-OSS']]],
+    ['Anthropic', [['claude-opus-5-5','1'],['claude-sonnet-5-5','1'],['claude-haiku-5-5','1'],['claude-fable-5-1','1'],['claude-opus-5','1'],['claude-sonnet-5','1'],['claude-opus-4-8','1'],['claude-opus-4-7','1'],['claude-opus-4-6','1'],['claude-sonnet-4-5','20250929'],['claude-haiku-4-5','20251001']]],
+    ['Microsoft', [['mai-code-2-flash','2026-11-17']]],
+    ['xAI', [['grok-4.6','1'],['grok-4-1-fast-reasoning','1'],['grok-4','1']]],
+    ['DeepSeek', [['DeepSeek-V4.1-Flash','2026-09-10'],['DeepSeek-V3.2','1']]],
+    ['Meta', [['Llama-4-Maverick-17B-128E-Instruct-FP8','1']]],
+    ['Fireworks', [['FW-GLM-5.3','1'],['FW-GLM-5.3-Flash','1'],['FW-Kimi-K3','1']]]
+  ];
+  var LABEL = { OpenAI: 'OpenAI', Anthropic: 'Anthropic - deploy first', Microsoft: 'Microsoft AI', xAI: 'xAI', DeepSeek: 'DeepSeek', Meta: 'Meta', Fireworks: 'Fireworks - enable first' };
+  var COLORS = { OpenAI: '#10A37F', Anthropic: '#C15F3C', Microsoft: '#0078D4', xAI: '#1B1B1F', DeepSeek: '#4D6BFE', Meta: '#0866FF', Fireworks: '#6720FF' };
+  var MODELS = []; POOL.forEach(function (g) { g[1].forEach(function (m) { MODELS.push({ p: g[0], name: m[0], version: m[1], note: m[2] || '', format: m[3] || g[0] }); }); });
+  var DEMO_SUBSET = ['gpt-5.4-mini', 'gpt-5.6-luna', 'gpt-5.6-sol', 'DeepSeek-V3.2', 'grok-4-1-fast-reasoning', 'gpt-6.1-sol'];
+  var live = null;
+
+  /* ---------- TOC, lightbox, copy ---------- */
+  var links = $$('.toc a, #topnav a'), secs = links.map(function (a) { return document.querySelector(a.getAttribute('href')); }).filter(Boolean);
+  if ('IntersectionObserver' in window) {
+    var io = new IntersectionObserver(function (es) { es.forEach(function (e) { if (e.isIntersecting) { var id = '#' + e.target.id; links.forEach(function (a) { a.classList.toggle('on', a.getAttribute('href') === id); }); } }); }, { rootMargin: '-30% 0px -60% 0px' });
+    secs.forEach(function (s) { io.observe(s); });
+  }
+  var lb = $('#lb'); $$('figure.shot img').forEach(function (i) { i.addEventListener('click', function () { lb.querySelector('img').src = i.src; lb.classList.add('on'); }); });
+  lb.addEventListener('click', function () { lb.classList.remove('on'); });
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape') lb.classList.remove('on'); });
+  document.addEventListener('click', function (e) { var b = e.target.closest('.copy'); if (!b) return; var pre = b.parentNode, t = pre.innerText.replace(/^Copy\n?/, '');
+    (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(function () { b.textContent = 'Copied'; setTimeout(function () { b.textContent = 'Copy'; }, 1400); }, function () { b.textContent = 'Select and copy'; }); });
+
+  /* ---------- 1. overview animation ---------- */
+  (function () {
+    var svg = $('#ovsvg'); if (!svg) return;
+    var cards = [
+      { n: 'gpt-5.4-mini', p: 'OpenAI', tier: 'small, fast' }, { n: 'gpt-5.6-luna', p: 'OpenAI', tier: 'fast reasoning' },
+      { n: 'grok-4-1-fast-reasoning', p: 'xAI', tier: 'fast reasoning' }, { n: 'DeepSeek-V3.2', p: 'DeepSeek', tier: 'open-weight' },
+      { n: 'gpt-5.6-sol', p: 'OpenAI', tier: 'frontier' }, { n: 'gpt-6.1-sol', p: 'OpenAI', tier: 'frontier' }];
+    var PROMPTS = [
+      { t: ['Say hi in Bahasa Indonesia.'], lv: 'simple', c: { balanced: 0, quality: 1, cost: 0 } },
+      { t: ['Classify: "I was charged twice', 'this month."'], lv: 'simple', c: { balanced: 2, quality: 1, cost: 0 } },
+      { t: ['Write a Python function that', 'validates an NIK number, with tests.'], lv: 'medium', c: { balanced: 2, quality: 4, cost: 3 } },
+      { t: ['Plan a 3-region failover design', 'and explain the trade-offs.'], lv: 'hard', c: { balanced: 4, quality: 5, cost: 2 } },
+      { t: ['Prove the train meeting time', 'step by step.'], lv: 'hard', c: { balanced: 4, quality: 5, cost: 2 } }];
+    var gC = $('#ovCards'), gL = $('#ovLines'), paths = [], boxes = [];
+    cards.forEach(function (c, i) {
+      var y = 26 + i * 58;
+      var p = el('path', { d: 'M530 200 C 590 200, 590 ' + (y + 24) + ', 650 ' + (y + 24), stroke: '#D5DEEA', 'stroke-width': 2, fill: 'none' }, gL); paths.push(p);
+      var g = el('g', { 'class': 'mcard' }, gC);
+      el('rect', { 'class': 'bg', x: 650, y: y, width: 290, height: 48, rx: 10 }, g);
+      el('rect', { x: 650, y: y, width: 6, height: 48, rx: 3, fill: COLORS[c.p] }, g);
+      var t = el('text', { x: 668, y: y + 21, 'font-size': 13, 'font-weight': 600, fill: '#1B1B1F' }, g); t.textContent = c.n;
+      var s = el('text', { x: 668, y: y + 38, 'font-size': 11, fill: '#616170' }, g); s.textContent = c.p + ' - ' + c.tier;
+      var b = el('text', { x: 930, y: y + 29, 'font-size': 11, 'font-weight': 700, fill: '#0078D4', 'text-anchor': 'end', opacity: 0 }, g); b.textContent = 'answered';
+      boxes.push({ g: g, b: b });
+    });
+    var mode = 'balanced', i = 0, paused = false, timer = null, dot = $('#ovDot');
+    function move(path, ms, cb) {
+      if (reduce) { cb && cb(); return; }
+      var L = path.getTotalLength(), t0 = null;
+      dot.setAttribute('opacity', 1);
+      function f(ts) { if (!t0) t0 = ts; var k = Math.min(1, (ts - t0) / ms), pt = path.getPointAtLength(L * k); dot.setAttribute('cx', pt.x); dot.setAttribute('cy', pt.y); if (k < 1) requestAnimationFrame(f); else { dot.setAttribute('opacity', 0); cb && cb(); } }
+      requestAnimationFrame(f);
+    }
+    function step() {
+      var pr = PROMPTS[i % PROMPTS.length]; i++;
+      $('#ovPText').textContent = pr.t[0]; $('#ovPText2').textContent = pr.t[1] || ''; $('#ovPLevel').textContent = 'Difficulty: ' + pr.lv;
+      boxes.forEach(function (b) { b.g.classList.remove('hit'); b.b.setAttribute('opacity', 0); }); paths.forEach(function (p) { p.setAttribute('stroke', '#D5DEEA'); });
+      move($('#ovIn'), 600, function () {
+        var k = pr.c[mode], p = paths[k]; p.setAttribute('stroke', '#0078D4');
+        move(p, 700, function () { boxes[k].g.classList.add('hit'); boxes[k].b.setAttribute('opacity', 1); });
+      });
+      if (!paused) timer = setTimeout(step, 3300);
+    }
+    $$('#overview .chip[data-mode]').forEach(function (c) { c.addEventListener('click', function () { $$('#overview .chip[data-mode]').forEach(function (x) { x.classList.toggle('on', x === c); }); mode = c.dataset.mode; $('#ovMode').textContent = c.textContent; clearTimeout(timer); i = Math.max(0, i - 1); step(); }); });
+    $('#ovPause').addEventListener('click', function () { paused = !paused; this.textContent = paused ? 'Play' : 'Pause'; if (!paused) step(); else clearTimeout(timer); });
+    step();
+  })();
+
+  /* ---------- 2. calculator ---------- */
+  (function () {
+    var P = [ { n: 'gpt-5.6-luna', i: 0.20, o: 1.20, s: 45 }, { n: 'Grok 4.1 Fast', i: 0.20, o: 0.50, s: 25 }, { n: 'DeepSeek-V3.2', i: 0.58, o: 1.68, s: 10 },
+              { n: 'gpt-5.6-terra', i: 2.00, o: 12.00, s: 10 }, { n: 'gpt-5.6-sol', i: 4.00, o: 20.00, s: 10 }, { n: 'MAI-Code-2-Flash', i: 0.05, o: 0.25, s: 0 } ];
+    var FEE = 0.14, APIM = 0.20548 * 730, box = $('#mix'); if (!box) return;
+    P.forEach(function (m, k) { var r = document.createElement('div'); r.className = 'mixrow'; r.innerHTML = '<span>' + m.n + '</span><input type="range" min="0" max="100" value="' + m.s + '" data-k="' + k + '"><b>' + m.s + '%</b>'; box.appendChild(r); });
+    function money(v) { return '$' + (v >= 100 ? Math.round(v).toLocaleString('en-US') : v.toFixed(2)); }
+    function calc() {
+      var N = +$('#cReq').value || 0, I = +$('#cIn').value || 0, O = +$('#cOut').value || 0, ranges = $$('#mix input'), tot = 0;
+      ranges.forEach(function (r) { tot += +r.value; });
+      var model = 0; ranges.forEach(function (r, k) { var sh = tot ? +r.value / tot : 0; r.nextElementSibling.textContent = Math.round(sh * 100) + '%'; model += sh * N * (I * P[k].i + O * P[k].o) / 1e6; });
+      var fee = N * I / 1e6 * FEE, gw = $('#cGw').checked ? APIM : 0, router = fee + model + gw;
+      function base(k) { return N * (I * P[k].i + O * P[k].o) / 1e6 + gw; }
+      $('#cTotal').textContent = money(router);
+      $('#cSplit').innerHTML = 'routing fee ' + money(fee) + ' + models ' + money(model) + (gw ? ' + gateway ' + money(gw) : '');
+      var rows = [['Model router (your mix)', router], ['All gpt-5.6-sol', base(4)], ['All gpt-5.6-terra', base(3)], ['All gpt-5.6-luna', base(0)]], mx = Math.max.apply(null, rows.map(function (r) { return r[1]; })) || 1;
+      $('#cBars').innerHTML = rows.map(function (r) { return '<div class="b"><span>' + r[0] + '</span><span class="t"><i style="width:' + (100 * r[1] / mx).toFixed(1) + '%"></i></span><b style="text-align:right">' + money(r[1]) + '</b></div>'; }).join('');
+    }
+    $$('#when input').forEach(function (x) { x.addEventListener('input', calc); }); calc();
+  })();
+
+  /* ---------- 3. pool grid + builder ---------- */
+  function renderPool() {
+    var subset = (live && live.routing && live.routing.models) ? live.routing.models.map(function (m) { return m.name; }) : DEMO_SUBSET;
+    $('#livePool').innerHTML = live && live.routing ? 'Live subset from the gateway: <b>' + subset.length + ' models</b>, mode <b>' + esc(live.routing.mode || 'balanced') + '</b>' : 'Live subset unavailable; showing the subset deployed on 2 Dec 2026';
+    $('#poolGrid').innerHTML = POOL.map(function (g) {
+      return '<div class="prov">' + LABEL[g[0]] + ' (' + g[1].length + ')</div><div class="row" style="gap:6px">' + g[1].map(function (m) {
+        var on = subset.indexOf(m[0]) >= 0;
+        return '<span class="pill" style="' + (on ? 'background:' + COLORS[g[0]] + ';color:#fff' : '') + (m[2] ? ';text-decoration:line-through;opacity:.6' : '') + '" title="format ' + (m[3] || g[0]) + ', version ' + m[1] + (m[2] ? ', ' + m[2] : '') + '">' + (on ? '&#9733; ' : '') + esc(m[0]) + '</span>';
+      }).join('') + '</div>';
+    }).join('');
+  }
+  (function () {
+    var grid = $('#pbGrid'); if (!grid) return;
+    grid.innerHTML = POOL.map(function (g) {
+      return '<div class="prov">' + LABEL[g[0]] + '</div><div class="pgrid">' + g[1].map(function (m) {
+        return '<label class="pm"><input type="checkbox" value="' + esc(m[0]) + '"><span>' + esc(m[0]) + '<small>' + (m[3] || g[0]) + ' &middot; ' + m[1] + (m[2] ? ' &middot; ' + m[2] : '') + '</small></span></label>';
+      }).join('') + '</div>';
+    }).join('');
+    function upd() {
+      var sel = $$('#pbGrid input:checked').map(function (c) { return MODELS.filter(function (m) { return m.name === c.value; })[0]; });
+      $$('#pbGrid .pm').forEach(function (l) { l.classList.toggle('on', l.querySelector('input').checked); });
+      var w = [], mode = $('#pbMode').value, sku = $('#pbSku').value;
+      if (sel.length < 2) w.push(['bad', 'Choose at least two models so model router can fail over when one returns a retryable error.']);
+      var cl = sel.filter(function (m) { return m.p === 'Anthropic'; }), fw = sel.filter(function (m) { return m.p === 'Fireworks'; }), ret = sel.filter(function (m) { return m.note; });
+      if (cl.length && sku === 'DataZoneStandard') w.push(['bad', 'A Data Zone Standard router does not route to Claude: the Claude versions in the pool are Global Standard only.']);
+      else if (cl.length) w.push(['warn', 'Deploy ' + cl.map(function (m) { return m.name; }).join(', ') + ' in the same Foundry resource first (Global Standard, version ' + cl[0].version + ' = Hosted on Anthropic infrastructure). Needs a paid subscription that can buy Marketplace offers.']);
+      if (fw.length) w.push(['warn', 'Fireworks models need a subscription admin to accept the terms and register the Fireworks.EnableDeploy preview feature.']);
+      if (ret.length) w.push(['bad', ret.map(function (m) { return m.name; }).join(', ') + ' has retired and left the pool.']);
+      if (sel.length) w.push(['', 'The effective context window is the smallest among the selected models. New models are not added to a subset automatically.']);
+      $('#pbWarn').innerHTML = w.map(function (x) { return '<div class="note ' + x[0] + '" style="margin:8px 0">' + x[1] + '</div>'; }).join('');
+      var body = { sku: { name: sku, capacity: 50 }, properties: { model: { format: 'OpenAI', name: 'model-router', version: '2025-11-18' }, routing: { mode: mode, models: sel.map(function (m) { return { format: m.format, name: m.name, version: m.version }; }) } } };
+      var cmd = '# Kit (Cloud Shell):\n' + (cl.length ? 'export CLAUDE_ORGANIZATION_NAME="<your org>" CLAUDE_COUNTRY_CODE=<CC> CLAUDE_INDUSTRY=<industry>\n' : '') +
+        (sel.length ? 'bash infra/pool.sh add ' + sel.map(function (m) { return m.name; }).join(' ') + '\n' : '') + 'bash infra/pool.sh mode ' + mode + '\n\n# Or send the full deployment body (api-version 2025-10-01-preview):\n' +
+        'az rest --method put --url "https://management.azure.com$FOUNDRY_ID/deployments/model-router?api-version=2025-10-01-preview" --body \'' + JSON.stringify(body, null, 1).replace(/\n\s*/g, ' ') + '\'';
+      $('#pbOut code').textContent = cmd;
+    }
+    grid.addEventListener('change', upd); $('#pbMode').addEventListener('change', upd); $('#pbSku').addEventListener('change', upd);
+    $('#pbDemo').addEventListener('click', function () { var s = (live && live.routing && live.routing.models) ? live.routing.models.map(function (m) { return m.name; }) : DEMO_SUBSET; $$('#pbGrid input').forEach(function (c) { c.checked = s.indexOf(c.value) >= 0; }); upd(); });
+    $('#pbDemo').click();
+  })();
+
+  /* ---------- 4. click-through ---------- */
+  (function () {
+    var svg = $('#gwsvg'); if (!svg) return;
+    var S = [
+      { t: 'The whole path', n: [], e: [], p: [], x: 'Select <b>Next</b> to follow one chat request from the browser to the model that answers it, then images, voice and approvals. Everything in this picture is deployed and running in East US 2.', c: 'Browser  -> API Management (6 policies) -> model-router -> chosen model\n        <- answer + x-gw-model, token headers   (metrics -> Application Insights)' },
+      { t: '1. Sign in, no secrets in the browser', n: ['nBrowser', 'nIdp'], e: ['e1'], p: [], x: 'Gmail users get a Google ID token from Google Identity Services. Outlook.com users go through the Microsoft identity platform\'s authorization code flow with PKCE and get an access token for the scope <code>access_as_user</code>. Neither flow needs a client secret.', c: "// Google\ngoogle.accounts.id.initialize({ client_id: GOOGLE_CLIENT_ID, callback })\n// Microsoft account (consumers authority)\nGET https://login.microsoftonline.com/consumers/oauth2/v2.0/authorize\n  ?client_id=MSA_APP_ID&response_type=code&code_challenge=...\n  &scope=openid profile email api://MSA_APP_ID/access_as_user" },
+      { t: '2. Only our site may call the gateway', n: ['nBrowser', 'nApim'], e: ['e2'], p: ['pCors'], x: 'The global <code>cors</code> policy answers the browser\'s preflight and allows only the GitHub Pages origin. Configured at global scope it also works with subscription keys sent in a header.', c: '<cors allow-credentials="false" terminate-unmatched-request="true">\n  <allowed-origins><origin>{{site-origin}}</origin></allowed-origins>\n  <allowed-methods><method>GET</method><method>POST</method>...</allowed-methods>\n  <allowed-headers><header>authorization</header><header>ocp-apim-subscription-key</header>...\n</cors>' },
+      { t: '3. Who is calling?', n: ['nApim'], e: [], p: ['pJwt'], x: 'A policy fragment validates the token against the issuer\'s OpenID configuration: Google (<code>accounts.google.com</code>, audience = our client ID) or Microsoft personal accounts (consumers issuer, audience = our app, <code>scp</code> = <code>access_as_user</code>). It sets the user id <code>g-&lt;sub&gt;</code> or <code>m-&lt;sub&gt;</code>.', c: '<validate-jwt header-name="Authorization" require-scheme="Bearer" output-token-variable-name="jwt">\n  <openid-config url="https://accounts.google.com/.well-known/openid-configuration" />\n  <audiences><audience>{{google-client-id}}</audience></audiences>\n  <issuers><issuer>https://accounts.google.com</issuer></issuers>\n</validate-jwt>' },
+      { t: '4. Is this person approved?', n: ['nApim'], e: [], p: ['pSub'], x: 'Approval is an API Management subscription on the product <i>Contoso AI Studio</i> (approval required). API Management accepts only <i>active</i> keys, before any policy runs. The policy also checks that the key belongs to the signed-in user, so a leaked key is useless on its own.', c: '<choose><when condition="@(!string.Equals(context.Subscription.Id,\n      (string)context.Variables[&quot;uid&quot;], StringComparison.OrdinalIgnoreCase))">\n  <return-response><set-status code="403" /> ... key_user_mismatch ...</return-response>\n</when></choose>' },
+      { t: '5. Fair use per person', n: ['nApim'], e: [], p: ['pLim'], x: '<code>llm-token-limit</code> keys the limits on the user\'s subscription: 30,000 tokens a minute and 200,000 a day for chat, returning 429 or 403 with retry information. Images and voice use <code>rate-limit-by-key</code> and <code>quota-by-key</code>.', c: '<llm-token-limit counter-key="@(context.Subscription.Id)"\n   tokens-per-minute="30000" token-quota="200000" token-quota-period="Daily"\n   estimate-prompt-tokens="false"\n   remaining-quota-tokens-header-name="x-gw-quota-remaining" />' },
+      { t: '6. The gateway signs in to Foundry as itself', n: ['nApim', 'nRouter'], e: ['e3'], p: ['pMi'], x: 'Foundry has local (key) authentication disabled. The gateway removes the caller\'s credentials and gets a Microsoft Entra token with its system-assigned managed identity (Cognitive Services OpenAI User and Azure AI User on the resource).', c: '<set-header name="Ocp-Apim-Subscription-Key" exists-action="delete" />\n<authentication-managed-identity resource="https://cognitiveservices.azure.com" />\n<set-backend-service backend-id="foundry-openai" />\n<rewrite-uri template="/chat/completions" />' },
+      { t: '7. Model router picks the model', n: ['nRouter', 'nModels'], e: ['e4'], p: [], x: 'The body always targets the deployment name <code>model-router</code>. The router chooses from the 6-model subset in Balanced mode and answers in the same API format. Optional per-request controls narrow the models or change the mode (preview).', c: 'POST /openai/v1/chat/completions\n{ "model": "model-router", "messages": [...],\n  "routing_config": { "models": ["gpt-5.6-luna","gpt-5.6-sol"] } }   // optional, preview\n\n<- { "model": "gpt-5.6-luna-2026-07-09", "usage": {...}, "choices": [...] }' },
+      { t: '8. Answer, headers and metrics', n: ['nApim', 'nAppi', 'nBrowser'], e: ['e7', 'e2'], p: ['pMet'], x: 'The gateway copies the answering model to <code>x-gw-model</code> and adds timings and remaining-token headers for the live flow panel. <code>llm-emit-token-metric</code> sends token counts per subscription to Application Insights.', c: '<llm-emit-token-metric namespace="contoso-ai-studio">\n  <dimension name="Subscription ID" />\n  <dimension name="Identity provider" value="@((string)context.Variables[&quot;idp&quot;])" />\n</llm-emit-token-metric>' },
+      { t: '9. Images and voice take the same gate', n: ['nApim', 'nImg', 'nSpeech'], e: ['e5', 'e6'], p: ['pMi', 'pLim'], x: 'MAI-Image-2.7 and Flash run on a second Foundry resource in East US. MAI-Voice-2.1 is an Azure Speech voice on the East US 2 resource: the gateway builds the SSML itself, so callers can only choose an allowed voice and style.', c: 'POST /mai/v1/images/generations  { "model": "mai-image-flash", "prompt": "...", "width": 1024, "height": 1024 }\n\nPOST /tts/cognitiveservices/v1   (application/ssml+xml)\n<voice name="id-ID-Grant:MAI-Voice-2.1-Flash">Selamat datang ...</voice>' },
+      { t: '10. Approvals', n: ['nAdmin', 'nApim', 'nArm'], e: ['e8', 'e9'], p: ['pAdm'], x: 'Approvers sign in with their Contoso work account; only users with the <code>Approver</code> app role get a token. The admin API validates it and changes the subscription state through Azure Resource Manager with the gateway\'s managed identity (API Management Service Contributor on itself).', c: 'PATCH {apim}/subscriptions/g-1234...?api-version=2024-05-01\nIf-Match: *\n{ "properties": { "state": "active" } }      // approve\n{ "properties": { "state": "suspended" } }   // suspend' }
+    ];
+    var i = 0, playing = null, dot = $('#gwDot');
+    var dots = $('#wDots'); S.forEach(function (s, k) { var d = document.createElement('i'); d.title = s.t; d.addEventListener('click', function () { go(k); }); dots.appendChild(d); });
+    function run(ids) {
+      if (reduce || !ids.length) return; var k = 0;
+      (function nxt() { if (k >= ids.length) { dot.setAttribute('opacity', 0); return; } var p = document.getElementById(ids[k++]), L = p.getTotalLength(), t0 = null; dot.setAttribute('opacity', 1);
+        function f(ts) { if (!t0) t0 = ts; var q = Math.min(1, (ts - t0) / 700), pt = p.getPointAtLength(L * q); dot.setAttribute('cx', pt.x); dot.setAttribute('cy', pt.y); if (q < 1) requestAnimationFrame(f); else nxt(); }
+        requestAnimationFrame(f); })();
+    }
+    function go(k, quiet) {
+      i = (k + S.length) % S.length; var s = S[i];
+      $$('#gwsvg .node, #gwsvg .pol, #gwsvg .edge').forEach(function (x) { x.classList.remove('on'); });
+      s.n.forEach(function (id) { document.getElementById(id).classList.add('on'); }); s.p.forEach(function (id) { document.getElementById(id).classList.add('on'); }); s.e.forEach(function (id) { document.getElementById(id).classList.add('on'); });
+      $('#wTitle').textContent = s.t; $('#wText').innerHTML = s.x; $('#wCode').textContent = s.c.replace(/&quot;/g, '"');
+      $$('#wDots i').forEach(function (d, k2) { d.classList.toggle('on', k2 === i); }); $('#wCount').textContent = (i + 1) + ' / ' + S.length;
+      run(s.e);
+    }
+    $('#wNext').addEventListener('click', function () { go(i + 1); }); $('#wPrev').addEventListener('click', function () { go(i - 1); });
+    $('#wPlay').addEventListener('click', function () { var b = this; if (playing) { clearInterval(playing); playing = null; b.textContent = 'Play all'; return; } b.textContent = 'Stop'; go(1); playing = setInterval(function () { if (i === S.length - 1) { clearInterval(playing); playing = null; b.textContent = 'Play all'; return; } go(i + 1); }, 4200); });
+    go(0);
+    window.__gwHighlight = function (nodes, edges, pols) { $$('#gwsvg .node, #gwsvg .pol, #gwsvg .edge').forEach(function (x) { x.classList.remove('on', 'bad'); });
+      nodes.forEach(function (id) { document.getElementById(id).classList.add('on'); }); (pols || []).forEach(function (id) { document.getElementById(id).classList.add('on'); }); edges.forEach(function (id) { document.getElementById(id).classList.add('on'); }); run(edges); };
+  })();
+
+  /* ---------- 4b. live flow ---------- */
+  (function () {
+    var out = $('#lfOut code'); if (!out) return;
+    $('#gwUrl').textContent = GW || '(gateway not configured)';
+    function log(s) { if (out.textContent.indexOf('// results') === 0) out.textContent = ''; out.textContent += s + '\n'; out.parentNode.scrollTop = 1e9; }
+    function hdrs(r, names) { return names.map(function (n) { var v = r.headers.get(n); return v ? '  ' + n + ': ' + v : null; }).filter(Boolean).join('\n'); }
+    $('#lfInfo').addEventListener('click', async function () {
+      if (!GW) return log('Gateway not configured.');
+      window.__gwHighlight && __gwHighlight(['nBrowser', 'nApim', 'nArm'], ['e2'], ['pCors']);
+      var t0 = performance.now();
+      try { var r = await fetch(GW + '/studio/info'), j = await r.json(), ms = Math.round(performance.now() - t0);
+        log('GET ' + GW + '/studio/info  ->  ' + r.status + '  (' + ms + ' ms)');
+        log(hdrs(r, ['x-gw-request-id']));
+        if (j.routing) { log('  gateway region : ' + j.gatewayRegion + '\n  deployment     : ' + j.deployment + ' (' + (j.sku && j.sku.name) + ', ' + (j.sku && j.sku.capacity) + ' units)\n  model          : ' + j.model.name + ' ' + j.model.version + '\n  routing mode   : ' + j.routing.mode + '\n  model subset   : ' + (j.routing.models || []).map(function (m) { return m.name; }).join(', ')); live = j; renderPool(); }
+        else log('  ' + JSON.stringify(j));
+      } catch (e) { log('Network error: ' + e.message); }
+      log('');
+    });
+    $('#lfDeny').addEventListener('click', async function () {
+      if (!GW) return log('Gateway not configured.');
+      window.__gwHighlight && __gwHighlight(['nBrowser', 'nApim'], ['e2'], ['pCors', 'pJwt']);
+      var t0 = performance.now();
+      try { var r = await fetch(GW + '/studio/me'), txt = await r.text();
+        log('GET ' + GW + '/studio/me  (no sign-in)  ->  ' + r.status + '  (' + Math.round(performance.now() - t0) + ' ms)\n  ' + txt.slice(0, 200));
+      } catch (e) { log('GET /studio/me -> network error: ' + e.message); }
+      t0 = performance.now();
+      try { var r2 = await fetch(GW + '/ai/chat', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ messages: [{ role: 'user', content: 'hello' }] }) }), t2 = await r2.text();
+        log('POST ' + GW + '/ai/chat  (no sign-in, no key)  ->  ' + r2.status + '  (' + Math.round(performance.now() - t0) + ' ms)\n  ' + t2.slice(0, 200));
+      } catch (e) { log('POST /ai/chat (no sign-in, no key) -> refused before any policy ran (' + Math.round(performance.now() - t0) + ' ms). API Management rejects a missing subscription key itself, without CORS headers, so the browser hides the details. From a terminal you see 401 "Access denied due to missing subscription key".'); }
+      log('');
+    });
+    $('#lfClear').addEventListener('click', function () { out.textContent = '// results appear here'; });
+  })();
+
+  /* ---------- live pool on load ---------- */
+  renderPool();
+  if (GW) fetch(GW + '/studio/info').then(function (r) { return r.json(); }).then(function (j) { if (j && j.routing) { live = j; renderPool(); } }).catch(function () {});
+})();
+
+</script>
+</body>
+</html>

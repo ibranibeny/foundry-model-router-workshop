@@ -1,0 +1,513 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Contoso AI Studio - live demo (model router + AI gateway)</title>
+<meta name="description" content="Sign in with Google or a personal Microsoft account, get approved, then chat through Microsoft Foundry model router, create images with MAI-Image and speak with MAI-Voice.">
+<link rel="icon" href="../assets/icons/foundry.svg">
+<link rel="stylesheet" href="../assets/site.css">
+<style>
+.app{display:grid;grid-template-columns:minmax(0,1fr) 360px;gap:22px;max-width:1320px;margin:18px auto 60px;padding:0 22px}
+.side{display:flex;flex-direction:column;gap:16px;position:sticky;top:78px;align-self:start}
+.acct{display:flex;align-items:center;gap:12px}
+.avatar{width:40px;height:40px;border-radius:50%;display:grid;place-items:center;background:var(--grad);color:#fff;font-weight:700}
+.status{display:inline-flex;align-items:center;gap:6px;font-size:.8rem;font-weight:700;padding:3px 10px;border-radius:999px}
+.st-approved{background:#E5F5E5;color:#0B6A0B}.st-pending{background:#FFF4CE;color:#7A5300}.st-bad{background:#FDE7E9;color:#A4262C}.st-none{background:#EEF0F4;color:#444}
+.gate{max-width:760px;margin:16px auto}
+.signin-row{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin:16px 0}
+.idp{border:1px solid var(--line);border-radius:12px;padding:16px;background:#fff;display:flex;flex-direction:column;gap:10px;align-items:flex-start}
+.idp h4{margin:0}
+.msbtn{display:inline-flex;align-items:center;gap:10px;border:1px solid #8C8C8C;background:#fff;color:#5E5E5E;font:600 15px/1 "Segoe UI",Arial,sans-serif;height:41px;padding:0 14px;border-radius:4px;cursor:pointer}
+.msbtn:hover{background:#F3F3F3}
+.mslogo{display:grid;grid-template-columns:9px 9px;gap:1px}
+.mslogo i{width:9px;height:9px;display:block}
+.msgs{display:flex;flex-direction:column;gap:12px;min-height:280px;max-height:58vh;overflow:auto;padding:6px 4px 10px}
+.msg{max-width:86%;padding:11px 14px;border-radius:14px;white-space:pre-wrap;word-wrap:break-word;line-height:1.5}
+.msg.user{align-self:flex-end;background:var(--azure);color:#fff;border-bottom-right-radius:4px}
+.msg.bot{align-self:flex-start;background:#fff;border:1px solid var(--line);border-bottom-left-radius:4px}
+.msg.err{align-self:flex-start;background:#FDE7E9;border:1px solid #F1B5BB;color:#7A1C22}
+.meta{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+.mbadge{display:inline-flex;align-items:center;gap:6px;font-size:.76rem;font-weight:700;padding:2px 9px;border-radius:999px;color:#fff}
+.mstat{font-size:.74rem;color:var(--muted);background:#F4F6FA;border-radius:999px;padding:2px 8px}
+.composer{display:flex;gap:10px;margin-top:10px}
+.composer textarea{min-height:52px;max-height:200px}
+.samples{display:flex;gap:8px;flex-wrap:wrap;margin:6px 0 2px}
+.samples button{border:1px dashed #B9C6D8;background:#fff;border-radius:999px;padding:4px 11px;font-size:.82rem;cursor:pointer;color:var(--ink2)}
+.samples button:hover{border-color:var(--azure);color:var(--azure)}
+.dist{display:flex;flex-direction:column;gap:6px}
+.dist .bar{display:grid;grid-template-columns:150px 1fr 28px;gap:8px;align-items:center;font-size:.82rem}
+.dist .bar span.t{height:10px;border-radius:5px;background:#EEF0F4;overflow:hidden}
+.dist .bar span.t i{display:block;height:100%;border-radius:5px}
+.flow svg{width:100%;height:auto;display:block}
+.flow .node rect{fill:#fff;stroke:#CBD5E3;stroke-width:1.5}
+.flow .node.on rect{stroke:var(--azure);stroke-width:2.5;filter:drop-shadow(0 0 6px rgba(0,120,212,.35))}
+.flow .node.bad rect{stroke:#C50F1F;stroke-width:2.5}
+.flow .node text{font:600 11px var(--font);fill:#333}
+.flow .node text.s{font:400 9.5px var(--font);fill:#666}
+.flow path.ln{stroke:#B7C4D6;stroke-width:2;fill:none}
+.flow path.ln.on{stroke:var(--azure);stroke-dasharray:6 6;animation:dash 0.9s linear infinite}
+.trace{font-size:.78rem;max-height:240px;overflow:auto}
+.trace div{border-bottom:1px solid #EEF0F3;padding:6px 0}
+.trace b{color:var(--ink)}
+.imgout{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:12px;margin-top:12px}
+.imgout figure{margin:0;background:#fff;border-radius:12px;box-shadow:var(--shadow);overflow:hidden}
+.imgout img{display:block;width:100%;aspect-ratio:1/1;object-fit:cover;background:#EEF0F4}
+.imgout figcaption{font-size:.78rem;padding:7px 10px;color:var(--muted)}
+.vsteps{list-style:none;padding:0;margin:10px 0;display:flex;flex-direction:column;gap:6px;font-size:.9rem}
+.vsteps li{display:flex;gap:8px;align-items:center}
+.vsteps li i{width:18px;height:18px;border-radius:50%;border:2px solid #C8D2E0;display:inline-block;flex:none}
+.vsteps li.run i{border-color:var(--azure);border-top-color:transparent;animation:spin .8s linear infinite}
+.vsteps li.done i{background:#107C10;border-color:#107C10}
+.vsteps li.fail i{background:#C50F1F;border-color:#C50F1F}
+@keyframes spin{to{transform:rotate(360deg)}}
+.spinner{width:16px;height:16px;border-radius:50%;border:2px solid #fff;border-top-color:transparent;display:inline-block;animation:spin .8s linear infinite}
+.toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#1B1B1F;color:#fff;padding:10px 16px;border-radius:10px;box-shadow:0 10px 30px rgba(0,0,0,.25);font-size:.9rem;z-index:90;display:none;max-width:80vw}
+.toast.on{display:block}
+@media (max-width:1060px){.app{grid-template-columns:1fr}.side{position:static}}
+@media (max-width:640px){.signin-row{grid-template-columns:1fr}}
+</style>
+<script src="../config.js"></script>
+<script src="../assets/auth.js"></script>
+</head>
+<body>
+<header class="topbar">
+  <a class="brand" href="../"><img src="../assets/icons/foundry.svg" alt=""> Contoso AI Studio <small>live demo</small></a>
+  <nav>
+    <a href="../#overview">Guide</a>
+    <a href="../#gateway">How it works</a>
+    <a href="../#deploy">Deploy it</a>
+    <a href="../admin/">Admin console</a>
+    <a href="../privacy.html">Privacy</a>
+  </nav>
+</header>
+
+<!-- signed out / registration gate -->
+<div id="gate" class="wrap" style="display:none">
+  <div class="cover gate">
+    <svg class="glass" viewBox="0 0 400 300" aria-hidden="true"><defs><linearGradient id="gg" x1="0" x2="1"><stop offset="0" stop-color="#49C5B1"/><stop offset=".5" stop-color="#0078D4"/><stop offset="1" stop-color="#8661C5"/></linearGradient><filter id="gb"><feGaussianBlur stdDeviation="22"/></filter></defs><circle cx="270" cy="120" r="90" fill="url(#gg)" opacity=".45" filter="url(#gb)"/><rect x="200" y="70" width="140" height="140" rx="28" fill="#fff" fill-opacity=".35" stroke="#fff" stroke-opacity=".8"/></svg>
+    <div class="eyebrow"><span class="num">AI</span> Contoso AI Studio</div>
+    <h1 style="max-width:18ch">Try model router, MAI-Image and MAI-Voice</h1>
+    <p class="lead">Sign in with a Google (Gmail) or personal Microsoft (Outlook.com) account and request access. An administrator approves each request in the Contoso approval console. After approval you can chat through Microsoft Foundry model router, create images and speech, and compose a short narrated video.</p>
+  </div>
+  <div id="gateBody" class="card gate"></div>
+</div>
+
+<!-- the studio -->
+<div id="studio" class="app" style="display:none">
+  <main>
+    <div class="card" style="padding-bottom:12px">
+      <div class="row" style="justify-content:space-between">
+        <div>
+          <div class="kicker">Contoso AI Studio</div>
+          <h2 style="margin:.1em 0 0;font-size:1.6rem">One endpoint, many models</h2>
+        </div>
+        <div class="row small mut" id="poolLine">Loading the live model pool...</div>
+      </div>
+      <div class="tabs" role="tablist">
+        <button class="on" data-tab="chat">Chat - model router</button>
+        <button data-tab="image">Image - MAI-Image</button>
+        <button data-tab="voice">Voice - MAI-Voice</button>
+        <button data-tab="video">Video - MAI storyboard</button>
+      </div>
+
+      <section class="pane on" data-pane="chat">
+        <div class="grid g2" style="gap:12px">
+          <div>
+            <label class="f" for="mode">Routing mode</label>
+            <select id="mode">
+              <option value="">Deployment settings (from Foundry)</option>
+              <option value="balanced">Balanced - this request only (preview)</option>
+              <option value="quality">Quality - this request only (preview)</option>
+              <option value="cost">Cost - this request only (preview)</option>
+            </select>
+          </div>
+          <div>
+            <label class="f">Models this request may use</label>
+            <div class="row" id="modelChips"></div>
+          </div>
+        </div>
+        <p class="tiny mut" style="margin:6px 0 0">Narrowing models or changing the mode for one request uses model router's per-request controls (<code>routing_config</code>, preview). It can only narrow the deployment's model subset, never add models.</p>
+        <div class="msgs" id="msgs" aria-live="polite"></div>
+        <div class="samples" id="samples"></div>
+        <div class="composer">
+          <textarea id="q" placeholder="Ask anything. Simple questions usually go to a small model; hard ones to a frontier model." rows="2"></textarea>
+          <button class="btn" id="send">Send</button>
+        </div>
+        <div class="row tiny mut" style="margin-top:6px;justify-content:space-between"><span id="quota"></span><a href="#" id="clearChat">Clear the conversation</a></div>
+      </section>
+
+      <section class="pane" data-pane="image">
+        <label class="f" for="iprompt">Describe the image</label>
+        <textarea id="iprompt">A friendly isometric illustration of a glass router prism splitting light into five colored beams, each beam reaching a small cloud labeled with a different AI model, soft Azure blue background</textarea>
+        <div class="grid g3" style="gap:12px;margin-top:4px">
+          <div><label class="f" for="imodel">Model</label><select id="imodel"><option value="standard">MAI-Image-2.7</option><option value="flash" selected>MAI-Image-2.7-Flash (faster, cheaper)</option></select></div>
+          <div><label class="f" for="isize">Size</label><select id="isize"><option>1024x1024</option><option>1536x1024</option><option>1024x1536</option></select></div>
+          <div style="display:flex;align-items:flex-end"><button class="btn" id="igo">Create image</button></div>
+        </div>
+        <div class="imgout" id="imgout"></div>
+      </section>
+
+      <section class="pane" data-pane="voice">
+        <label class="f" for="vtext">Text to speak (up to 600 characters)</label>
+        <textarea id="vtext">Selamat datang di Contoso AI Studio. Model router memilih model yang paling tepat untuk setiap pertanyaan Anda.</textarea>
+        <div class="grid g4" style="gap:12px;margin-top:4px">
+          <div><label class="f" for="vvoice">Voice</label><select id="vvoice"><option value="id-ID-Grant">Grant (id-ID)</option><option value="id-ID-Harper">Harper (id-ID)</option><option value="en-US-Harper">Harper (en-US)</option><option value="en-US-Grant">Grant (en-US)</option></select></div>
+          <div><label class="f" for="vmodel">Model</label><select id="vmodel"><option value="MAI-Voice-2.1-Flash">MAI-Voice-2.1-Flash</option><option value="MAI-Voice-2.1">MAI-Voice-2.1</option></select></div>
+          <div><label class="f" for="vstyle">Style</label><select id="vstyle"><option value="">(none)</option><option>narrator</option><option>customer_call_center</option><option>agent</option><option>educational</option><option>neutral</option><option>happy</option><option>excited</option></select></div>
+          <div style="display:flex;align-items:flex-end"><button class="btn" id="vgo">Speak</button></div>
+        </div>
+        <div id="vout" style="margin-top:14px"></div>
+      </section>
+
+      <section class="pane" data-pane="video">
+        <div class="note prev"><b>Honest label</b>Microsoft Foundry has no MAI video-generation model (checked 2 Dec 2026). This tab builds a short narrated video from MAI output: model router writes a 3-scene storyboard, MAI-Image-2.7-Flash draws each scene, MAI-Voice-2.1 narrates, and your browser animates and records it (WebM). Nothing is uploaded anywhere else.</div>
+        <label class="f" for="videa">Video idea</label>
+        <input type="text" id="videa" value="How model router saves money by sending easy questions to small models">
+        <div class="grid g3" style="gap:12px;margin-top:4px">
+          <div><label class="f" for="vlang">Narration</label><select id="vlang"><option value="en-US-Harper">English - Harper</option><option value="id-ID-Grant">Bahasa Indonesia - Grant</option></select></div>
+          <div><label class="f" for="vstyle2">Style</label><select id="vstyle2"><option>narrator</option><option>educational</option><option value="">(none)</option></select></div>
+          <div style="display:flex;align-items:flex-end"><button class="btn" id="vidgo">Make the video</button></div>
+        </div>
+        <ul class="vsteps" id="vsteps"></ul>
+        <div id="vidout"></div>
+        <canvas id="vcanvas" width="1280" height="720" style="display:none"></canvas>
+      </section>
+    </div>
+  </main>
+
+  <aside class="side">
+    <div class="card" style="margin:0">
+      <div class="acct"><div class="avatar" id="av">?</div><div style="min-width:0"><b id="uname">-</b><div class="small mut" id="uemail" style="overflow:hidden;text-overflow:ellipsis">-</div></div></div>
+      <div class="row" style="margin-top:10px;justify-content:space-between"><span class="status st-approved" id="ustatus">approved</span><button class="btn quiet sm" id="signout">Sign out</button></div>
+    </div>
+    <div class="card flow" style="margin:0">
+      <div class="kicker">Live flow</div>
+      <svg viewBox="0 0 330 250" id="flowsvg" role="img" aria-label="Request path through the gateway">
+        <path class="ln" id="l1" d="M60 46 H130"/>
+        <path class="ln" id="l2" d="M200 46 C 230 46, 230 46, 250 46"/>
+        <path class="ln" id="l3" d="M165 66 V112"/>
+        <path class="ln" id="l4" d="M165 150 C 165 175, 70 175, 70 195"/>
+        <path class="ln" id="l5" d="M165 150 V195"/>
+        <path class="ln" id="l6" d="M165 150 C 165 175, 262 175, 262 195"/>
+        <g class="node" id="nYou"><rect x="4" y="26" width="56" height="40" rx="8"/><text x="32" y="44" text-anchor="middle">You</text><text class="s" x="32" y="57" text-anchor="middle">Pages</text></g>
+        <g class="node" id="nApim"><rect x="130" y="22" width="70" height="46" rx="8"/><image href="../assets/icons/apim.svg" x="137" y="30" width="18" height="18"/><text x="176" y="42" text-anchor="middle">APIM</text><text class="s" x="165" y="60" text-anchor="middle">policies</text></g>
+        <g class="node" id="nAppi"><rect x="250" y="26" width="76" height="40" rx="8"/><image href="../assets/icons/app-insights.svg" x="256" y="35" width="16" height="16"/><text x="298" y="44" text-anchor="middle">Insights</text><text class="s" x="290" y="57" text-anchor="middle">tokens</text></g>
+        <g class="node" id="nRouter"><rect x="110" y="112" width="110" height="38" rx="8"/><image href="../assets/icons/foundry.svg" x="116" y="121" width="18" height="18"/><text x="176" y="128" text-anchor="middle">model router</text><text class="s" x="176" y="142" text-anchor="middle" id="tMode">balanced</text></g>
+        <g class="node" id="nImg"><rect x="16" y="195" width="108" height="44" rx="8"/><image href="../assets/icons/cognitive.svg" x="22" y="205" width="16" height="16"/><text x="78" y="214" text-anchor="middle">MAI-Image</text><text class="s" x="70" y="230" text-anchor="middle">East US</text></g>
+        <g class="node" id="nModel"><rect x="128" y="195" width="76" height="44" rx="8"/><text x="166" y="214" text-anchor="middle" id="tModel">model</text><text class="s" x="166" y="230" text-anchor="middle" id="tModel2">chosen per prompt</text></g>
+        <g class="node" id="nSpeech"><rect x="208" y="195" width="116" height="44" rx="8"/><image href="../assets/icons/speech.svg" x="214" y="205" width="16" height="16"/><text x="272" y="214" text-anchor="middle">MAI-Voice-2.1</text><text class="s" x="266" y="230" text-anchor="middle">Azure Speech</text></g>
+      </svg>
+      <div class="trace" id="trace"><div class="mut">Each call you make appears here with the model that answered, timings and limits reported by the gateway.</div></div>
+    </div>
+    <div class="card" style="margin:0">
+      <div class="kicker">Routing in this session</div>
+      <div class="dist" id="dist"><div class="small mut">Send a few prompts of different difficulty and watch which models answer.</div></div>
+    </div>
+  </aside>
+</div>
+<div class="toast" id="toast"></div>
+
+<script>
+(function () {
+  var CFG = window.STUDIO_CONFIG || {};
+  var GW = (CFG.gateway || '').replace(/\/$/, '');
+  var REDIRECT = location.origin + location.pathname.replace(/index\.html$/, '');
+  var $ = function (s) { return document.querySelector(s); };
+  var S = JSON.parse(sessionStorage.getItem('cas:s') || 'null');   // {idp, token, exp, name, email}
+  var KEY = sessionStorage.getItem('cas:k') || '';
+  var me = null, info = null, history = [], dist = {}, pollT = null;
+  var COLORS = { OpenAI: '#10A37F', Anthropic: '#C15F3C', DeepSeek: '#4D6BFE', xAI: '#111111', Microsoft: '#0078D4', Meta: '#0866FF', Fireworks: '#6720FF', 'OpenAI-OSS': '#10A37F' };
+  function provider(m) { m = (m || '').toLowerCase();
+    if (m.indexOf('claude') === 0) return 'Anthropic'; if (m.indexOf('deepseek') === 0) return 'DeepSeek'; if (m.indexOf('grok') === 0) return 'xAI';
+    if (m.indexOf('mai') === 0) return 'Microsoft'; if (m.indexOf('llama') === 0) return 'Meta'; if (m.indexOf('fw-') === 0) return 'Fireworks'; return 'OpenAI'; }
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+  function toast(t) { var e = $('#toast'); e.textContent = t; e.classList.add('on'); clearTimeout(e._t); e._t = setTimeout(function () { e.classList.remove('on'); }, 4200); }
+  function save() { if (S) sessionStorage.setItem('cas:s', JSON.stringify(S)); else sessionStorage.removeItem('cas:s'); if (KEY) sessionStorage.setItem('cas:k', KEY); else sessionStorage.removeItem('cas:k'); }
+
+  /* ---------- live flow ---------- */
+  var NODES = ['nYou', 'nApim', 'nAppi', 'nRouter', 'nImg', 'nModel', 'nSpeech'], LINES = ['l1', 'l2', 'l3', 'l4', 'l5', 'l6'];
+  function flow(kind, phase, ok) {
+    NODES.forEach(function (n) { $('#' + n).classList.remove('on', 'bad'); }); LINES.forEach(function (l) { $('#' + l).classList.remove('on'); });
+    if (phase === 'idle') return;
+    var path = { chat: ['nYou', 'l1', 'nApim', 'l3', 'nRouter', 'l5', 'nModel', 'l2', 'nAppi'], image: ['nYou', 'l1', 'nApim', 'l3', 'nRouter', 'l4', 'nImg'],
+      voice: ['nYou', 'l1', 'nApim', 'l3', 'nRouter', 'l6', 'nSpeech'], studio: ['nYou', 'l1', 'nApim'] }[kind] || ['nYou', 'l1', 'nApim'];
+    if (kind === 'image' || kind === 'voice') { path = path.filter(function (x) { return x !== 'nRouter'; }); }
+    path.forEach(function (id) { var el = $('#' + id); el.classList.add('on'); if (phase === 'done' && !ok && id === 'nApim') el.classList.add('bad'); });
+    if (phase === 'done') setTimeout(function () { LINES.forEach(function (l) { $('#' + l).classList.remove('on'); }); }, 900);
+  }
+  function trace(op, r, extra) {
+    var h = r.headers, d = document.createElement('div');
+    var model = h.get('x-gw-model') || '', el = (h.get('x-gw-elapsed-ms') || '').replace(';backend=', ' ms total, backend ') ;
+    d.innerHTML = '<b>' + esc(op) + '</b> &rarr; ' + r.status + (model ? ' &middot; <b>' + esc(model) + '</b>' : '') +
+      '<br><span class="mut">' + (el ? esc(el) + ' ms' : Math.round(extra.ms) + ' ms in browser') +
+      (h.get('x-gw-tokens-consumed') ? ' &middot; ' + esc(h.get('x-gw-tokens-consumed')) + ' tokens' : '') +
+      (h.get('x-gw-quota-remaining') ? ' &middot; ' + esc(h.get('x-gw-quota-remaining')) + ' left today' : '') +
+      (h.get('x-gw-calls-remaining') ? ' &middot; ' + esc(h.get('x-gw-calls-remaining')) + ' calls left this minute' : '') +
+      (h.get('x-gw-route-mode') ? '<br>routing: ' + esc(h.get('x-gw-route-mode')) : '') +
+      '<br>request ' + esc((h.get('x-gw-request-id') || '').slice(0, 8)) + '</span>';
+    var t = $('#trace'); if (t.firstChild && t.firstChild.classList && t.firstChild.classList.contains('mut')) t.innerHTML = '';
+    t.insertBefore(d, t.firstChild);
+    if (h.get('x-gw-quota-remaining')) $('#quota').textContent = 'Chat tokens left today: ' + h.get('x-gw-quota-remaining');
+  }
+
+  /* ---------- gateway calls ---------- */
+  async function gw(path, opt) {
+    opt = opt || {};
+    if (!GW) throw new Error('The gateway address is not configured yet (config.js).');
+    var h = {};
+    if (S) { h['Authorization'] = 'Bearer ' + S.token; h['x-idp'] = S.idp; }
+    if (opt.key && KEY) h['Ocp-Apim-Subscription-Key'] = KEY;
+    if (opt.body) h['Content-Type'] = 'application/json';
+    var kind = opt.kind || 'studio'; flow(kind, 'go');
+    var t0 = performance.now(), r;
+    try { r = await fetch(GW + path, { method: opt.method || 'GET', headers: h, body: opt.body ? JSON.stringify(opt.body) : undefined }); }
+    catch (e) { flow(kind, 'done', false); throw new Error('The gateway could not be reached, or it refused the request before it reached the policies (for example a suspended key). Refresh to check your status.'); }
+    flow(kind, 'done', r.ok);
+    if (opt.trace !== false) trace(opt.label || path, r, { ms: performance.now() - t0 });
+    return r;
+  }
+  async function errText(r) { var t = await r.text(); try { var j = JSON.parse(t); return j.message || (j.error && (j.error.message || j.error)) || t; } catch (e) { return t || (r.status + ' ' + r.statusText); } }
+
+  /* ---------- sign-in ---------- */
+  function signedIn() { return S && S.exp > Date.now(); }
+  function onGoogle(resp) {
+    var c = Auth.claims(resp.credential);
+    S = { idp: 'google', token: resp.credential, exp: (c.exp || 0) * 1000 - 60000, name: c.name || c.email, email: c.email };
+    KEY = ''; save(); boot();
+  }
+  function msSignIn() {
+    Auth.start({ key: 'msa', authority: 'https://login.microsoftonline.com/consumers', clientId: CFG.msaClientId, redirectUri: REDIRECT,
+      scope: 'openid profile email api://' + CFG.msaClientId + '/access_as_user', prompt: 'select_account' });
+  }
+  function renderSignIn(msg) {
+    $('#gate').style.display = ''; $('#studio').style.display = 'none';
+    $('#gateBody').innerHTML = (msg ? '<div class="note bad"><b>Sign-in problem</b>' + esc(msg) + '</div>' : '') +
+      '<h3>1. Sign in</h3><p class="mut">Use a personal account. Your name and email address are stored with your access request in Contoso\'s Azure API Management so an administrator can approve it (see <a href="../privacy.html">privacy</a>).</p>' +
+      '<div class="signin-row"><div class="idp"><h4>Gmail or another Google account</h4><div id="gbtn"></div><span class="tiny mut">Google Identity Services</span></div>' +
+      '<div class="idp"><h4>Outlook.com, Hotmail or Live</h4><button class="msbtn" id="msbtn"><span class="mslogo"><i style="background:#F25022"></i><i style="background:#7FBA00"></i><i style="background:#00A4EF"></i><i style="background:#FFB900"></i></span>Sign in with Microsoft</button><span class="tiny mut">Personal Microsoft accounts only</span></div></div>' +
+      '<h3>2. Request access</h3><p class="mut">After sign-in, select <b>Request access</b>.</p><h3>3. Wait for approval</h3><p class="mut">An administrator approves requests in the <a href="../admin/">approval console</a>. This page checks again automatically.</p>';
+    $('#msbtn').onclick = msSignIn;
+    var tryG = function () {
+      if (!window.google || !google.accounts || !google.accounts.id) return setTimeout(tryG, 300);
+      google.accounts.id.initialize({ client_id: CFG.googleClientId, callback: onGoogle, auto_select: false, cancel_on_tap_outside: true, use_fedcm_for_button: true });
+      google.accounts.id.renderButton($('#gbtn'), { theme: 'outline', size: 'large', shape: 'rectangular', text: 'signin_with', logo_alignment: 'left' });
+    };
+    if (!document.getElementById('gsi')) { var s = document.createElement('script'); s.src = 'https://accounts.google.com/gsi/client'; s.async = true; s.id = 'gsi'; document.head.appendChild(s); }
+    tryG();
+  }
+  function renderGate(state, note) {
+    $('#gate').style.display = ''; $('#studio').style.display = 'none';
+    var who = '<div class="acct" style="margin-bottom:14px"><div class="avatar">' + esc((S.name || '?').slice(0, 1).toUpperCase()) + '</div><div><b>' + esc(S.name || '') + '</b><div class="small mut">' + esc(S.email || '') + ' &middot; ' + (S.idp === 'google' ? 'Google' : 'Microsoft account') + '</div></div><button class="btn quiet sm" style="margin-left:auto" id="so2">Sign out</button></div>';
+    var body = '';
+    if (state === 'not_registered') body = '<h3>Request access</h3><p>Your account isn\'t registered yet. Send a request and an administrator will review it.</p><label class="row small"><input type="checkbox" id="agree"> I agree that my name and email address are stored with this request (<a href="../privacy.html">privacy</a>).</label><p style="margin-top:12px"><button class="btn" id="reg" disabled>Request access</button></p>';
+    else if (state === 'pending') body = '<h3>Waiting for approval <span class="status st-pending">pending</span></h3><p>Your request is in the queue' + (me && me.requested ? ' since ' + new Date(me.requested).toLocaleString() : '') + '. This page checks every 20 seconds.</p><p><button class="btn ghost" id="chk">Check now</button></p>';
+    else if (state === 'rejected') body = '<h3>Request declined <span class="status st-bad">declined</span></h3><p>' + esc((me && me.note) || 'An administrator declined this request.') + '</p>';
+    else if (state === 'suspended') body = '<h3>Access suspended <span class="status st-bad">suspended</span></h3><p>An administrator suspended your access. Contact the workshop host.</p>';
+    else body = '<h3>Something went wrong</h3><p>' + esc(note || (me && me.message) || 'The gateway returned an unexpected answer.') + '</p><p><button class="btn ghost" id="chk">Try again</button></p>';
+    $('#gateBody').innerHTML = who + body;
+    $('#so2').onclick = signOut;
+    if ($('#agree')) $('#agree').onchange = function () { $('#reg').disabled = !this.checked; };
+    if ($('#reg')) $('#reg').onclick = register;
+    if ($('#chk')) $('#chk').onclick = refresh;
+    clearTimeout(pollT); if (state === 'pending') pollT = setTimeout(refresh, 20000);
+  }
+  async function register() {
+    $('#reg').disabled = true; $('#reg').innerHTML = '<span class="spinner"></span> Sending';
+    try { var r = await gw('/studio/register', { method: 'POST', body: {}, label: 'POST /studio/register' }); var j = JSON.parse(await r.text());
+      if (!r.ok && r.status !== 202) throw new Error(j.message || r.status); toast(j.message || 'Request sent'); await refresh(); }
+    catch (e) { toast(e.message); $('#reg').disabled = false; $('#reg').textContent = 'Request access'; }
+  }
+  async function refresh() {
+    if (!signedIn()) { S = null; KEY = ''; save(); return renderSignIn(S === null && sessionStorage.getItem('cas:expired') ? 'Your sign-in expired. Please sign in again.' : ''); }
+    try {
+      var r = await gw('/studio/me', { label: 'GET /studio/me', trace: false });
+      if (r.status === 401) { S = null; KEY = ''; save(); return renderSignIn('The gateway did not accept your sign-in. Please sign in again.'); }
+      me = JSON.parse(await r.text());
+    } catch (e) { return renderGate('error', e.message); }
+    if (me.status === 'approved' && me.key) { KEY = me.key; save(); return openStudio(); }
+    KEY = ''; save(); renderGate(me.status);
+  }
+  function signOut() {
+    if (S && S.idp === 'google' && window.google && google.accounts) try { google.accounts.id.disableAutoSelect(); } catch (e) {}
+    S = null; KEY = ''; save(); clearTimeout(pollT); renderSignIn('');
+  }
+
+  /* ---------- studio ---------- */
+  var CHIP_SETS = [];
+  async function loadInfo() {
+    try { var r = await gw('/studio/info', { label: 'GET /studio/info', trace: false }); info = JSON.parse(await r.text()); } catch (e) { info = null; }
+    var models = (info && info.routing && info.routing.models) || [];
+    $('#poolLine').innerHTML = info && info.routing ? '<span class="pill blue">' + esc(info.deployment) + '</span> <span class="pill">' + esc(info.routing.mode || 'balanced') + '</span> <span class="pill">' + (models.length ? models.length + ' models' : 'full pool') + '</span>' : '<span class="mut">Live pool unavailable</span>';
+    $('#tMode').textContent = (info && info.routing && info.routing.mode) || 'balanced';
+    var names = models.map(function (m) { return m.name; });
+    var gpt = names.filter(function (n) { return provider(n) === 'OpenAI'; }), other = names.filter(function (n) { return provider(n) !== 'OpenAI'; });
+    var claude = names.filter(function (n) { return provider(n) === 'Anthropic'; });
+    CHIP_SETS = [{ label: 'Any model in the subset', models: [] }];
+    if (gpt.length >= 1) CHIP_SETS.push({ label: 'GPT only', models: gpt });
+    if (claude.length) CHIP_SETS.push({ label: 'Claude only', models: claude });
+    if (other.filter(function (n) { return provider(n) !== 'Anthropic'; }).length >= 1) CHIP_SETS.push({ label: 'DeepSeek + Grok', models: other.filter(function (n) { return provider(n) === 'DeepSeek' || provider(n) === 'xAI'; }) });
+    names.forEach(function (n) { CHIP_SETS.push({ label: n, models: [n], one: true }); });
+    var box = $('#modelChips'); box.innerHTML = '';
+    CHIP_SETS.forEach(function (c, i) { var b = document.createElement('span'); b.className = 'chip' + (i === 0 ? ' on' : ''); b.textContent = c.label; b.title = c.models.join(', ') || 'Whatever the deployment allows';
+      if (c.one) { b.style.fontSize = '.76rem'; b.style.borderStyle = 'dashed'; }
+      b.onclick = function () { box.querySelectorAll('.chip').forEach(function (x) { x.classList.remove('on'); }); b.classList.add('on'); box.dataset.sel = i; }; box.appendChild(b); });
+    box.dataset.sel = 0;
+  }
+  function openStudio() {
+    clearTimeout(pollT);
+    $('#gate').style.display = 'none'; $('#studio').style.display = '';
+    $('#uname').textContent = S.name || ''; $('#uemail').textContent = (S.email || '') + ' · ' + (S.idp === 'google' ? 'Google' : 'Microsoft account');
+    $('#av').textContent = (S.name || '?').slice(0, 1).toUpperCase();
+    if (!info) loadInfo();
+  }
+  // tabs
+  document.querySelectorAll('.tabs button').forEach(function (b) { b.onclick = function () {
+    document.querySelectorAll('.tabs button').forEach(function (x) { x.classList.toggle('on', x === b); });
+    document.querySelectorAll('.pane').forEach(function (p) { p.classList.toggle('on', p.dataset.pane === b.dataset.tab); }); }; });
+  // chat
+  var SAMPLES = ['Translate "good morning" into Bahasa Indonesia.', 'Write a Python function that validates an Indonesian NIK number, with unit tests.',
+    'A train leaves Jakarta at 09:10 at 80 km/h; another leaves Bandung (150 km away) at 09:40 at 70 km/h toward it. When and where do they meet? Show the reasoning.',
+    'Classify this ticket as billing, technical or account: "I was charged twice this month."', 'Compare Balanced, Quality and Cost routing modes in a short table.'];
+  SAMPLES.forEach(function (s) { var b = document.createElement('button'); b.textContent = s.length > 46 ? s.slice(0, 44) + '...' : s; b.title = s; b.onclick = function () { $('#q').value = s; $('#q').focus(); }; $('#samples').appendChild(b); });
+  function addMsg(cls, html) { var d = document.createElement('div'); d.className = 'msg ' + cls; d.innerHTML = html; $('#msgs').appendChild(d); $('#msgs').scrollTop = 1e9; return d; }
+  function bump(model) { dist[model] = (dist[model] || 0) + 1; var tot = 0, k; for (k in dist) tot += dist[k];
+    var rows = Object.keys(dist).sort(function (a, b) { return dist[b] - dist[a]; }).map(function (m) { var p = provider(m);
+      return '<div class="bar"><span title="' + esc(m) + '" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' + esc(m) + '</span><span class="t"><i style="width:' + Math.round(100 * dist[m] / tot) + '%;background:' + (COLORS[p] || '#0078D4') + '"></i></span><b>' + dist[m] + '</b></div>'; });
+    $('#dist').innerHTML = rows.join(''); }
+  async function send() {
+    var q = $('#q').value.trim(); if (!q) return; $('#q').value = '';
+    addMsg('user', esc(q)); history.push({ role: 'user', content: q });
+    var wait = addMsg('bot', '<span class="mut">model router is choosing a model...</span>');
+    var body = { messages: [{ role: 'system', content: 'You are Contoso AI Studio, a concise and friendly assistant. Answer in the language of the question.' }].concat(history.slice(-12)) };
+    var mode = $('#mode').value; if (mode) body.mode = mode;
+    var set = CHIP_SETS[+($('#modelChips').dataset.sel || 0)]; if (set && set.models.length) body.models = set.models;
+    $('#send').disabled = true;
+    try {
+      var r = await gw('/ai/chat', { method: 'POST', body: body, key: true, kind: 'chat', label: 'POST /ai/chat' });
+      if (!r.ok) throw new Error((r.status === 429 ? 'Limit reached: ' : r.status === 403 ? 'Not allowed: ' : 'Error ' + r.status + ': ') + await errText(r));
+      var j = await r.json(); var m = j.model || r.headers.get('x-gw-model') || 'unknown', p = provider(m);
+      var txt = (j.choices && j.choices[0] && j.choices[0].message && j.choices[0].message.content) || '(no text returned)';
+      history.push({ role: 'assistant', content: txt });
+      $('#tModel').textContent = m.length > 14 ? m.slice(0, 13) + '…' : m; $('#tModel2').textContent = p;
+      var el = (r.headers.get('x-gw-elapsed-ms') || '').split(';')[0];
+      wait.innerHTML = esc(txt) + '<div class="meta"><span class="mbadge" style="background:' + (COLORS[p] || '#0078D4') + '">' + esc(m) + '</span><span class="mstat">' + esc(p) + '</span>' +
+        (j.usage ? '<span class="mstat">' + j.usage.prompt_tokens + ' in / ' + j.usage.completion_tokens + ' out tokens</span>' : '') + (el ? '<span class="mstat">' + el + ' ms</span>' : '') +
+        '<span class="mstat">' + esc(r.headers.get('x-gw-route-mode') || '') + '</span></div>';
+      bump(m);
+    } catch (e) { wait.className = 'msg err'; wait.textContent = e.message; history.pop(); }
+    $('#send').disabled = false;
+  }
+  $('#send').onclick = send; $('#q').addEventListener('keydown', function (e) { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); } });
+  $('#clearChat').onclick = function (e) { e.preventDefault(); history = []; $('#msgs').innerHTML = ''; };
+  // image
+  async function makeImage(prompt, quality, size, label) {
+    var r = await gw('/ai/image', { method: 'POST', body: { prompt: prompt, quality: quality, size: size }, key: true, kind: 'image', label: label || 'POST /ai/image' });
+    if (!r.ok) throw new Error((r.status === 429 ? 'Limit reached: ' : 'Error ' + r.status + ': ') + await errText(r));
+    var j = await r.json(); var b = j.data && j.data[0] && (j.data[0].b64_json || j.data[0].url); if (!b) throw new Error('No image in the response');
+    return { src: b.indexOf('http') === 0 ? b : 'data:image/png;base64,' + b, model: r.headers.get('x-gw-model') };
+  }
+  $('#igo').onclick = async function () {
+    var btn = this; btn.disabled = true; btn.innerHTML = '<span class="spinner"></span> Creating';
+    var f = document.createElement('figure'); f.innerHTML = '<img alt=""><figcaption>Working...</figcaption>'; $('#imgout').insertBefore(f, $('#imgout').firstChild);
+    var t0 = performance.now();
+    try { var o = await makeImage($('#iprompt').value, $('#imodel').value, $('#isize').value);
+      f.querySelector('img').src = o.src; f.querySelector('img').alt = $('#iprompt').value;
+      f.querySelector('figcaption').innerHTML = esc(o.model) + ' &middot; ' + ((performance.now() - t0) / 1000).toFixed(1) + ' s &middot; <a download="contoso-ai-studio.png" href="' + o.src + '">download</a>'; }
+    catch (e) { f.querySelector('figcaption').textContent = e.message; f.querySelector('img').style.display = 'none'; }
+    btn.disabled = false; btn.textContent = 'Create image';
+  };
+  // voice
+  async function speak(text, voice, model, style, label) {
+    var r = await gw('/ai/voice', { method: 'POST', body: { text: text, voice: voice, model: model, style: style }, key: true, kind: 'voice', label: label || 'POST /ai/voice' });
+    if (!r.ok) throw new Error((r.status === 429 ? 'Limit reached: ' : 'Error ' + r.status + ': ') + await errText(r));
+    return await r.blob();
+  }
+  $('#vgo').onclick = async function () {
+    var btn = this; btn.disabled = true; btn.innerHTML = '<span class="spinner"></span> Speaking';
+    try { var b = await speak($('#vtext').value, $('#vvoice').value, $('#vmodel').value, $('#vstyle').value); var u = URL.createObjectURL(b);
+      $('#vout').innerHTML = '<audio controls autoplay src="' + u + '" style="width:100%"></audio><div class="tiny mut">' + esc($('#vvoice').value + ':' + $('#vmodel').value) + (($('#vstyle').value) ? ' &middot; style ' + esc($('#vstyle').value) : '') + ' &middot; <a download="contoso-ai-studio.mp3" href="' + u + '">download MP3</a></div>'; }
+    catch (e) { $('#vout').innerHTML = '<div class="msg err">' + esc(e.message) + '</div>'; }
+    btn.disabled = false; btn.textContent = 'Speak';
+  };
+  // video (MAI storyboard)
+  function vstep(i, cls, text) { var li = $('#vsteps').children[i]; if (!li) return; li.className = cls; if (text) li.querySelector('span').innerHTML = text; }
+  $('#vidgo').onclick = async function () {
+    var btn = this, idea = $('#videa').value.trim(); if (!idea) return;
+    btn.disabled = true; $('#vidout').innerHTML = '';
+    $('#vsteps').innerHTML = ['Storyboard (model router)', 'Scene 1 image (MAI-Image-2.7-Flash)', 'Scene 2 image', 'Scene 3 image', 'Narration (MAI-Voice-2.1)', 'Compose and record in your browser'].map(function (t) { return '<li><i></i><span>' + t + '</span></li>'; }).join('');
+    var lang = $('#vlang').value.slice(0, 2) === 'id' ? 'Bahasa Indonesia' : 'English';
+    try {
+      vstep(0, 'run');
+      var r = await gw('/ai/chat', { method: 'POST', key: true, kind: 'chat', label: 'POST /ai/chat (storyboard)', body: { messages: [
+        { role: 'system', content: 'You write storyboards for 15-second explainer videos. Reply with JSON only, no code fences.' },
+        { role: 'user', content: 'Topic: ' + idea + '\nReturn {"title": string, "scenes": [{"image_prompt": string, "narration": string}]} with exactly 3 scenes. image_prompt: a vivid, text-free illustration description in English, flat isometric style, soft Azure blue palette. narration: one sentence in ' + lang + ', max 22 words.' }] } });
+      if (!r.ok) throw new Error('Storyboard: ' + await errText(r));
+      var j = await r.json(), txt = j.choices[0].message.content, sb;
+      try { sb = JSON.parse(txt.slice(txt.indexOf('{'), txt.lastIndexOf('}') + 1)); } catch (e) { throw new Error('The storyboard was not valid JSON. Try again.'); }
+      var scenes = (sb.scenes || []).slice(0, 3); if (scenes.length < 3) throw new Error('The storyboard had fewer than 3 scenes. Try again.');
+      vstep(0, 'done', 'Storyboard by <b>' + esc(j.model) + '</b>: ' + esc(sb.title || ''));
+      bump(j.model);
+      var imgs = [];
+      for (var i = 0; i < 3; i++) { vstep(i + 1, 'run'); var o = await makeImage(scenes[i].image_prompt, 'flash', '1536x1024', 'POST /ai/image (scene ' + (i + 1) + ')');
+        var im = new Image(); im.src = o.src; await im.decode(); imgs.push(im); vstep(i + 1, 'done'); }
+      vstep(4, 'run');
+      var narration = scenes.map(function (s) { return s.narration; }).join(' ');
+      var blob = await speak(narration, $('#vlang').value, 'MAI-Voice-2.1', $('#vstyle2').value, 'POST /ai/voice (narration)');
+      vstep(4, 'done'); vstep(5, 'run');
+      var url = await compose(imgs, scenes, sb.title || idea, blob);
+      vstep(5, 'done');
+      var ext = url.type.indexOf('mp4') >= 0 ? 'mp4' : 'webm';
+      $('#vidout').innerHTML = '<video controls playsinline src="' + url.href + '" style="width:100%;border-radius:12px;box-shadow:var(--shadow);background:#000"></video><p class="tiny mut">Composed in your browser from 3 MAI-Image-2.7-Flash scenes and MAI-Voice-2.1 narration. <a download="contoso-ai-studio-video.' + ext + '" href="' + url.href + '">Download the video</a></p>';
+    } catch (e) { var lis = $('#vsteps').querySelectorAll('li.run'); lis.forEach(function (l) { l.className = 'fail'; }); $('#vidout').innerHTML = '<div class="msg err">' + esc(e.message) + '</div>'; }
+    btn.disabled = false;
+  };
+  async function compose(imgs, scenes, title, audioBlob) {
+    var cv = $('#vcanvas'), ctx = cv.getContext('2d'), W = cv.width, H = cv.height;
+    var ac = new (window.AudioContext || window.webkitAudioContext)();
+    var buf = await ac.decodeAudioData(await audioBlob.arrayBuffer());
+    var dur = Math.max(buf.duration + 0.8, 9), per = dur / 3;
+    var dest = ac.createMediaStreamDestination(), src = ac.createBufferSource(); src.buffer = buf; src.connect(dest); src.connect(ac.destination);
+    var stream = new MediaStream([cv.captureStream(30).getVideoTracks()[0], dest.stream.getAudioTracks()[0]]);
+    var types = ['video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm', 'video/mp4'], type = types.filter(function (t) { return window.MediaRecorder && MediaRecorder.isTypeSupported(t); })[0];
+    if (!type) throw new Error('This browser cannot record video (MediaRecorder). Try Edge or Chrome.');
+    var rec = new MediaRecorder(stream, { mimeType: type, videoBitsPerSecond: 4e6 }), chunks = [];
+    rec.ondataavailable = function (e) { if (e.data.size) chunks.push(e.data); };
+    var done = new Promise(function (res) { rec.onstop = res; });
+    function wrap(t, max) { var words = t.split(' '), lines = [], cur = ''; words.forEach(function (w) { var n = cur ? cur + ' ' + w : w; if (ctx.measureText(n).width > max && cur) { lines.push(cur); cur = w; } else cur = n; }); if (cur) lines.push(cur); return lines; }
+    function draw(t) {
+      var i = Math.min(2, Math.floor(t / per)), k = (t - i * per) / per;
+      ctx.fillStyle = '#000'; ctx.fillRect(0, 0, W, H);
+      [i, i + 1].forEach(function (j, n) { if (j > 2) return; var a = n === 0 ? 1 : Math.max(0, (k - 0.85) / 0.15); if (a <= 0) return;
+        var kk = n === 0 ? k : 0, img = imgs[j], z = 1.06 + 0.08 * kk, iw = W * z, ih = iw * img.height / img.width; if (ih < H * z) { ih = H * z; iw = ih * img.width / img.height; }
+        ctx.globalAlpha = a; ctx.drawImage(img, (W - iw) / 2 - 30 * kk * (j % 2 ? -1 : 1), (H - ih) / 2 - 18 * kk, iw, ih); ctx.globalAlpha = 1; });
+      var g = ctx.createLinearGradient(0, H * 0.62, 0, H); g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(1, 'rgba(5,15,35,.82)'); ctx.fillStyle = g; ctx.fillRect(0, H * 0.6, W, H * 0.4);
+      ctx.font = '600 34px "Segoe UI", Arial, sans-serif'; ctx.fillStyle = '#fff'; ctx.textBaseline = 'alphabetic';
+      var lines = wrap(scenes[i].narration, W - 160); lines.forEach(function (l, n) { ctx.fillText(l, 80, H - 60 - (lines.length - 1 - n) * 44); });
+      ctx.font = '600 22px "Segoe UI", Arial, sans-serif'; ctx.fillStyle = 'rgba(255,255,255,.9)'; ctx.fillText(title.slice(0, 70), 40, 52);
+      var gr = ctx.createLinearGradient(0, 0, W, 0); gr.addColorStop(0, '#49C5B1'); gr.addColorStop(.5, '#0078D4'); gr.addColorStop(1, '#8661C5'); ctx.fillStyle = gr; ctx.fillRect(0, H - 8, W * Math.min(1, t / dur), 8);
+      ctx.font = '600 16px "Segoe UI", Arial, sans-serif'; ctx.fillStyle = 'rgba(255,255,255,.75)'; ctx.fillText('Contoso AI Studio · MAI-Image + MAI-Voice', W - 380, 50);
+    }
+    draw(0); rec.start(250); var t0 = ac.currentTime + 0.25; src.start(t0);
+    await new Promise(function (res) { (function loop() { var t = ac.currentTime - t0; draw(Math.max(0, t)); if (t < dur) requestAnimationFrame(loop); else res(); })(); });
+    rec.stop(); await done; ac.close();
+    var blob = new Blob(chunks, { type: type.split(';')[0] });
+    return { href: URL.createObjectURL(blob), type: blob.type };
+  }
+
+  $('#signout').onclick = signOut;
+  /* ---------- start ---------- */
+  async function boot() {
+    try { var t = await Auth.complete('msa'); if (t) { var c = Auth.claims(t.id_token || ''), a = Auth.claims(t.access_token);
+      S = { idp: 'microsoft', token: t.access_token, exp: t.expires_at, name: c.name || a.name || c.preferred_username, email: c.email || a.email || c.preferred_username || a.preferred_username }; KEY = ''; save(); } }
+    catch (e) { return renderSignIn(e.message); }
+    if (!GW) { $('#gate').style.display = ''; $('#gateBody').innerHTML = '<div class="note warn"><b>Not configured yet</b>The gateway address is missing in config.js. Run infra/05-gateway.sh and commit the config it prints.</div>'; return; }
+    if (!signedIn()) return renderSignIn('');
+    if (KEY) openStudio();
+    refresh();
+  }
+  boot();
+})();
+</script>
+</body>
+</html>

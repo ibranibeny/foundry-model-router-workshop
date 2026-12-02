@@ -16,8 +16,8 @@ fi
 echo "$POOL" | jq -r '.[] | "  \(.format)\t\(.name)\t\(.version)"' | column -t -s $'\t' | sed 's/^/  /'
 echo "  -> $(echo "$POOL" | jq length) models in the pool"
 
-# The routing pool for this demo: GPT + DeepSeek + Grok + an MAI model (+ Claude when it can be deployed)
-WANT="${WANT:-gpt-5.6-luna gpt-5.6-sol DeepSeek-V3.2 grok-4-1-fast-reasoning mai-code-2-flash}"
+# The routing subset for this demo: GPT + DeepSeek + Grok (+ Claude when you deploy it). Override with WANT="name name ...".
+WANT="${WANT:-gpt-5.6-luna gpt-5.6-sol gpt-5.4-mini DeepSeek-V3.2 grok-4-1-fast-reasoning}"
 SUBSET="$(echo "$POOL" | jq -c --arg w "$WANT" '[.[] | select(.name as $n | ($w | split(" ")) | index($n))]')"
 
 step "2.2  Claude - model router routes to a Claude model only when you deploy it in this resource (Global Standard)"
@@ -57,10 +57,22 @@ body() { jq -n --argjson cap "$1" --arg mode "$ROUTER_MODE" --argjson models "$S
   properties:{model:{format:"OpenAI", name:"model-router", version:"2025-11-18"},
               routing:{mode:$mode, models:$models}}}'; }
 URL="$FOUNDRY_ID/deployments/$ROUTER_DEPLOYMENT?api-version=2025-10-01-preview"
-if ! arm PUT "$URL" "$(body "$ROUTER_CAPACITY")" >/dev/null 2>/tmp/router.err; then
-  warn "Capacity $ROUTER_CAPACITY was refused ($(tail -n1 /tmp/router.err | cut -c1-160)); retrying with 10 units"
-  arm PUT "$URL" "$(body 10)" >/dev/null
-fi
+CAP="$ROUTER_CAPACITY"
+for attempt in 1 2 3 4 5 6; do
+  arm PUT "$URL" "$(body "$CAP")" >/dev/null 2>/tmp/router.err && break
+  ERR="$(tr '\n' ' ' < /tmp/router.err)"
+  if NO="$(echo "$ERR" | grep -oP "does not have access to the model '[^']*Name:\K[^,']+")"; then
+    # Some pool models need access your subscription may not have yet: drop them from the subset and try again
+    warn "This subscription can't use $NO yet - removed from the subset"
+    SUBSET="$(echo "$SUBSET" | jq -c --arg n "$NO" 'map(select(.name != $n))')"
+  elif [ "$CAP" != "10" ] && echo "$ERR" | grep -qiE "capacity|quota"; then
+    warn "Capacity $CAP was refused; retrying with 10 units"; CAP=10
+  else
+    die "Model router deployment failed: $(echo "$ERR" | cut -c1-300)"
+  fi
+  [ "$(echo "$SUBSET" | jq length)" -ge 2 ] || die "Fewer than two models left in the subset"
+done
+save ROUTER_POOL "$SUBSET"
 for i in $(seq 1 30); do
   st=$(az cognitiveservices account deployment show -g "$RG" -n "$FOUNDRY" --deployment-name "$ROUTER_DEPLOYMENT" --query properties.provisioningState -o tsv 2>/dev/null || true)
   [ "$st" = "Succeeded" ] && break; sleep 10
