@@ -65,13 +65,48 @@
 .live{margin-top:14px}
 .live pre{max-height:260px}
 @media (max-width:1100px){.walk{grid-template-columns:1fr}.calc{grid-template-columns:1fr}.facts{grid-template-columns:repeat(2,minmax(0,1fr))}}
+/* architecture explorer (section 5) */
+.archwrap{background:linear-gradient(180deg,#FBFCFE,#F3F6FB);border-radius:12px;padding:6px}
+.arch{width:100%;height:auto;display:block;font-family:var(--font)}
+.arch .zone{fill:rgba(255,255,255,.55);stroke:#C9D5E6;stroke-dasharray:5 5;stroke-width:1.3}
+.arch .zone.az{fill:rgba(232,242,252,.5);stroke:#9CC3EA}
+.arch .zone.fd{fill:rgba(255,255,255,.8);stroke:#C7B8EA}
+.arch .zl{font-size:11.5px;font-weight:700;fill:#5A6070;letter-spacing:.02em}
+.arch .box{fill:#fff;stroke:#D2DBE8;stroke-width:1.4}
+.arch .t1{font-size:13px;font-weight:600;fill:#1B1B1F}
+.arch .t2{font-size:11px;fill:#5A6070}
+.arch .node,.arch .edge,.arch .row,.arch .mrow{transition:opacity .25s}
+.arch .edge{fill:none;stroke:#C2CCDA;stroke-width:2}
+.arch .edge.on{stroke:#0078D4;stroke-width:3;stroke-dasharray:8 7;animation:dash .9s linear infinite}
+.arch .edge.back{stroke:#107C10;animation-direction:reverse}
+.arch .row rect{fill:#F4F7FB;stroke:#DCE3EE}
+.arch .row text,.arch .mrow text{font-size:11.5px;fill:#1B1B1F}
+.arch .row.on rect{fill:#E3F0FC;stroke:#0078D4;stroke-width:2}
+.arch .mrow rect{fill:#F7F8FA;stroke:#E1E6EE}
+.arch .mrow .prov{fill:#6B7280;font-size:10.5px}
+.arch .mrow.on rect{fill:#E8F5E9;stroke:#107C10;stroke-width:2}
+.arch .node.on .box{stroke:#0078D4;stroke-width:2.6;filter:drop-shadow(0 0 8px rgba(0,120,212,.35))}
+.arch.focus .node:not(.on){opacity:.42}.arch.focus .edge:not(.on){opacity:.3}.arch.focus .row:not(.on){opacity:.5}.arch.focus .mrow:not(.on){opacity:.55}
+.arch .pkt.req{fill:#0078D4;filter:drop-shadow(0 0 5px rgba(0,120,212,.7))}
+.arch .pkt.res{fill:#107C10;filter:drop-shadow(0 0 5px rgba(16,124,16,.7))}
+.arch .badge rect{fill:#107C10}.arch .badge text{fill:#fff;font-size:11.5px;font-weight:700}
+.archtabs{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 10px}
+.archtabs button{border:1px solid var(--line);background:#fff;border-radius:999px;padding:6px 12px;font:600 .84rem/1.2 var(--font);color:var(--ink2);cursor:pointer}
+.archtabs button:hover{background:var(--azure-l)}
+.archtabs button.on{background:var(--azure);border-color:var(--azure);color:#fff}
+.legend{display:flex;flex-wrap:wrap;gap:16px;margin:8px 4px 0}
+.legend .lg{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px;vertical-align:-1px}
+.lg.req{background:#0078D4}.lg.res{background:#107C10}.lg.on{background:#fff;border:2px solid #0078D4;border-radius:3px}
+.bb{cursor:pointer}.bb .bbn{position:absolute;right:14px;top:14px;width:26px;height:26px;border-radius:50%;display:grid;place-items:center;background:var(--grad);color:#fff;font-size:.8rem;font-weight:700}
+.bb:hover,.bb:focus{outline:2px solid var(--azure);outline-offset:2px}
+.story p{font-size:1.02rem;line-height:1.65}
 </style>
 </head>
 <body>
 <header class="topbar">
   <a class="brand" href="#top"><img src="assets/icons/foundry.svg" alt=""> Model router + AI gateway <small>workshop</small></a>
   <nav id="topnav">
-    <a href="#overview">1 Overview</a><a href="#when">2 When and cost</a><a href="#pool">3 Model pool</a><a href="#gateway">4 AI gateway</a><a href="#deploy">5 Live demo and deploy</a>
+    <a href="#overview">1 Overview</a><a href="#when">2 When and cost</a><a href="#pool">3 Model pool</a><a href="#gateway">4 AI gateway</a><a href="#architecture">5 Architecture</a><a href="#deploy">6 Live demo and deploy</a>
   </nav>
   <a class="btn sm" href="demo/">Live demo</a>
 </header>
@@ -88,7 +123,11 @@
   <a href="#gateway">4. AI gateway + model router</a>
   <a class="sub" href="#walk">Click-through</a>
   <a class="sub" href="#liveflow">Live flow</a>
-  <a href="#deploy">5. Live demo and deploy</a>
+  <a href="#architecture">5. Architecture of the app</a>
+  <a class="sub" href="#blocks">Six building blocks</a>
+  <a class="sub" href="#flows">Follow the traffic</a>
+  <a class="sub" href="#why">Why it's built this way</a>
+  <a href="#deploy">6. Live demo and deploy</a>
   <a class="sub" href="#try">Try the demo</a>
   <a class="sub" href="#runbook">Deployment runbook</a>
   <b>Reference</b>
@@ -435,10 +474,161 @@ bash infra/pool.sh test claude-sonnet-5   <span class="c"># one request restrict
 <pre class="code" id="lfOut"><code>// results appear here</code></pre>
   </div>
 </section>
+<!-- ============ 5. ARCHITECTURE ============ -->
+<section class="sec" id="architecture">
+  <div class="cover" style="min-height:170px">
+    <div class="eyebrow"><span class="num">5</span> Architecture</div>
+    <h2>How Contoso AI Studio is built</h2>
+    <p class="lead">One static website, one gateway and three AI services. Pick a journey below and watch each request travel through the real resources in this demo, one step at a time.</p>
+  </div>
+
+  <div class="card tint story">
+    <div class="kicker">The whole picture in one paragraph</div>
+    <p style="margin:.4em 0 0">Think of the app as an office building. <b>The website</b> is the lobby: anyone can walk in and look around. To go further you show <b>an ID card</b>, which Google or Microsoft gives you when you sign in. <b>The reception desk</b> (Azure API Management) checks that card on every visit, looks you up on <b>the guest list</b> that a Contoso approver keeps, and makes sure you haven't used up your allowance. Only then does reception carry your question upstairs to <b>the experts</b>: model router picks the right AI model, MAI-Image draws and MAI-Voice speaks. You never meet the experts directly and never hold their keys: reception signs in for you and brings the answer back. Every visit goes into <b>the logbook</b>.</p>
+  </div>
+
+  <h3 id="blocks" style="margin-top:22px">The six building blocks</h3>
+  <p class="small mut" style="margin-top:0">Point at a block to see it light up in the diagram.</p>
+  <div class="grid g3 blocks">
+    <div class="tile bb" data-hl="aPages,aUser" tabindex="0"><span class="bbn">1</span><h4>The website</h4><div class="kicker" style="color:var(--azure-d)">GitHub Pages</div><p class="small" style="margin:.4em 0 0">Like a shop window: you see everything, but nothing valuable is stored inside. Plain web pages, no server, no secrets.</p></div>
+    <div class="tile bb" data-hl="aGoogle,aMsa" tabindex="0"><span class="bbn">2</span><h4>Your ID card</h4><div class="kicker" style="color:var(--azure-d)">Google or Microsoft sign-in</div><p class="small" style="margin:.4em 0 0">Google or Microsoft confirms who you are and hands the page a signed token. Your password never touches the app.</p></div>
+    <div class="tile bb" data-hl="aApim" tabindex="0"><span class="bbn">3</span><h4>The reception desk</h4><div class="kicker" style="color:var(--azure-d)">Azure API Management</div><p class="small" style="margin:.4em 0 0">The only door to the AI. It checks your ID card, your approval and your allowance on every single call.</p></div>
+    <div class="tile bb" data-hl="aArm,aEntra,aApprover" tabindex="0"><span class="bbn">4</span><h4>The guest list</h4><div class="kicker" style="color:var(--azure-d)">approval records</div><p class="small" style="margin:.4em 0 0">Signing up puts you on the list as waiting. A Contoso approver, signed in with Microsoft Entra ID, lets you in.</p></div>
+    <div class="tile bb" data-hl="aRouter,aModels,aImage,aSpeech" tabindex="0"><span class="bbn">5</span><h4>The experts</h4><div class="kicker" style="color:var(--azure-d)">Microsoft Foundry and Azure Speech</div><p class="small" style="margin:.4em 0 0">Model router is the dispatcher that sends each question to the right model. MAI-Image draws; MAI-Voice speaks.</p></div>
+    <div class="tile bb" data-hl="aMon" tabindex="0"><span class="bbn">6</span><h4>The logbook</h4><div class="kicker" style="color:var(--azure-d)">Application Insights</div><p class="small" style="margin:.4em 0 0">Records every call&#x27;s timing and token count, so you can see usage per person. It doesn&#x27;t keep your words.</p></div>
+  </div>
+
+  <h3 id="flows" style="margin-top:26px">Follow the traffic</h3>
+  <div class="card" style="padding:14px">
+    <div class="archtabs" id="archTabs" role="tablist" aria-label="Journeys"></div>
+    <div class="archwrap">
+<svg id="archsvg" class="arch" viewBox="0 0 1200 760" role="img" aria-label="Architecture of Contoso AI Studio: browsers, GitHub Pages, Google and Microsoft sign-in, Microsoft Entra ID, Azure API Management, Azure Resource Manager, Microsoft Foundry model router with six models, Azure Speech MAI-Voice, MAI-Image, Application Insights">
+<defs><marker id="aah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#9AABC2"/></marker></defs>
+<rect class="zone" x="12" y="176" width="214" height="572" rx="16"/><text class="zl" x="26" y="738">People and their browsers</text>
+<rect class="zone" x="246" y="12" width="252" height="146" rx="16"/><text class="zl" x="260" y="34">GitHub</text>
+<rect class="zone" x="516" y="12" width="672" height="146" rx="16"/><text class="zl" x="530" y="34">Sign-in providers (outside Azure)</text>
+<rect class="zone az" x="246" y="176" width="942" height="572" rx="16"/><text class="zl" x="530" y="198">Azure · resource group rg-contoso-model-router</text>
+<rect class="zone fd" x="640" y="212" width="536" height="250" rx="14"/><text class="zl" x="654" y="232">Microsoft Foundry · East US 2 · fdy-contoso-router</text>
+<rect class="zone fd" x="640" y="478" width="256" height="118" rx="14"/><text class="zl" x="654" y="498">Foundry · East US · fdy-contoso-media</text>
+<path class="edge" id="eLoad" d="M120 236 V96 H262" marker-end="url(#aah)"/>
+<path class="edge" id="eAdminLoad" d="M30 622 H20 V128 H262" marker-end="url(#aah)"/>
+<path class="edge" id="eGoogle" d="M210 262 H232 V163 H635 V146" marker-end="url(#aah)"/>
+<path class="edge" id="eMsa" d="M210 276 H238 V168 H857 V146" marker-end="url(#aah)"/>
+<path class="edge" id="eEntra" d="M210 656 H226 V173 H1076 V146" marker-end="url(#aah)"/>
+<path class="edge" id="eStudio" d="M210 300 H250 V363 H286" marker-end="url(#aah)"/>
+<path class="edge" id="eAi" d="M210 316 H256 V431 H286" marker-end="url(#aah)"/>
+<path class="edge" id="eAdminApi" d="M210 600 H262 V397 H286" marker-end="url(#aah)"/>
+<path class="edge" id="eArm" d="M395 612 V636" marker-end="url(#aah)"/>
+<path class="edge" id="eRouter" d="M616 431 H636 V293 H656" marker-end="url(#aah)"/>
+<path class="edge" id="eModels" d="M842 293 H872" marker-end="url(#aah)"/>
+<path class="edge" id="eSpeech" d="M616 441 H644 V399 H656" marker-end="url(#aah)"/>
+<path class="edge" id="eImage" d="M616 451 H630 V548 H656" marker-end="url(#aah)"/>
+<path class="edge" id="eMon" d="M616 600 H1043 V594" marker-end="url(#aah)"/>
+<g class="node" id="aUser"><rect class="box" x="30" y="236" width="180" height="100" rx="12"/><image href="assets/icons/users.svg" x="42" y="248" width="30" height="30"/><text class="t1" x="80" y="262">You</text><text class="t2" x="80" y="278">demo user</text><text class="t2" x="42" y="304">the app runs in your browser</text><text class="t2" x="42" y="320">Gmail or Outlook.com</text></g>
+
+<g class="node" id="aApprover"><rect class="box" x="30" y="572" width="180" height="100" rx="12"/><image href="assets/icons/users.svg" x="42" y="584" width="30" height="30"/><text class="t1" x="80" y="598">Approver</text><text class="t2" x="80" y="614">Contoso admin</text><text class="t2" x="42" y="640">approval console</text><text class="t2" x="42" y="656">Contoso work account</text></g>
+
+<g class="node" id="aPages"><rect class="box" x="262" y="46" width="220" height="100" rx="12"/><image href="assets/icons/browser.svg" x="274" y="58" width="30" height="30"/><text class="t1" x="312" y="72">GitHub Pages</text><text class="t2" x="312" y="88">static website</text><text class="t2" x="274" y="114">guide · /demo · /admin</text><text class="t2" x="274" y="130">config.js: public IDs only</text></g>
+
+<g class="node" id="aGoogle"><rect class="box" x="532" y="46" width="206" height="100" rx="12"/><image href="assets/icons/external-identities.svg" x="544" y="58" width="30" height="30"/><text class="t1" x="582" y="72">Google sign-in</text><text class="t2" x="582" y="88">Google Identity Services</text><text class="t2" x="544" y="114">Gmail and Google accounts</text><text class="t2" x="544" y="130">OAuth client in Google Cloud</text></g>
+
+<g class="node" id="aMsa"><rect class="box" x="754" y="46" width="206" height="100" rx="12"/><image href="assets/icons/external-identities.svg" x="766" y="58" width="30" height="30"/><text class="t1" x="804" y="72">Microsoft account</text><text class="t2" x="804" y="88">Microsoft identity platform</text><text class="t2" x="766" y="114">Outlook.com, Hotmail, Live</text><text class="t2" x="766" y="130">personal accounts only</text></g>
+
+<g class="node" id="aEntra"><rect class="box" x="976" y="46" width="200" height="100" rx="12"/><image href="assets/icons/app-registrations.svg" x="988" y="58" width="30" height="30"/><text class="t1" x="1026" y="72">Microsoft Entra ID</text><text class="t2" x="1026" y="88">Contoso tenant</text><text class="t2" x="988" y="114">admin console app</text><text class="t2" x="988" y="130">Approver app role</text></g>
+
+<g class="node" id="aApim"><rect class="box" x="270" y="216" width="346" height="396" rx="14"/><image href="assets/icons/apim.svg" x="284" y="228" width="30" height="30"/><text class="t1" x="322" y="242">Azure API Management</text><text class="t2" x="322" y="258">the AI gateway · Basic v2 · East US 2</text></g>
+<g class="row" id="rCors"><rect x="286" y="272" width="314" height="30" rx="8"/><text x="298" y="292">Only our website may call (CORS)</text></g>
+
+<g class="row" id="rJwt"><rect x="286" y="306" width="314" height="30" rx="8"/><text x="298" y="326">Is the sign-in token genuine? (validate-jwt)</text></g>
+
+<g class="row" id="rStudio"><rect x="286" y="348" width="314" height="30" rx="8"/><text x="298" y="368">/studio · sign up, check my status</text></g>
+
+<g class="row" id="rAdmin"><rect x="286" y="382" width="314" height="30" rx="8"/><text x="298" y="402">/admin · approvals (Approver role only)</text></g>
+
+<g class="row" id="rAi"><rect x="286" y="416" width="314" height="30" rx="8"/><text x="298" y="436">/ai · chat, image, voice</text></g>
+
+<g class="row" id="rProd"><rect x="286" y="458" width="314" height="30" rx="8"/><text x="298" y="478">Approved? = active subscription key</text></g>
+
+<g class="row" id="rLimit"><rect x="286" y="492" width="314" height="30" rx="8"/><text x="298" y="512">Within your allowance? (per-person limits)</text></g>
+
+<g class="row" id="rMi"><rect x="286" y="526" width="314" height="30" rx="8"/><text x="298" y="546">Calls Azure as itself (managed identity)</text></g>
+
+<g class="row" id="rStream"><rect x="286" y="560" width="314" height="30" rx="8"/><text x="298" y="580">Streams answers straight back</text></g>
+
+<g class="node" id="aArm"><rect class="box" x="270" y="636" width="250" height="96" rx="12"/><image href="assets/icons/arm.svg" x="282" y="648" width="30" height="30"/><text class="t1" x="320" y="662">Azure Resource Manager</text><text class="t2" x="320" y="678">holds the guest list</text><text class="t2" x="282" y="704">approval records = API Management</text><text class="t2" x="282" y="720">subscriptions on one product</text></g>
+
+<g class="node" id="aRouter"><rect class="box" x="656" y="250" width="186" height="86" rx="12"/><image href="assets/icons/foundry.svg" x="668" y="262" width="30" height="30"/><text class="t1" x="706" y="276">model router</text><text class="t2" x="706" y="292">deployment: model-router</text><text class="t2" x="668" y="318">Balanced · 50 capacity units</text></g>
+
+<g class="node" id="aModels"><rect class="box" x="872" y="246" width="290" height="204" rx="12"/><text class="t1" x="886" y="268">Model subset (6 models)</text></g>
+<g class="mrow" id="mMini"><rect x="886" y="280" width="262" height="24" rx="6"/><text x="896" y="296">gpt-5.4-mini</text><text class="prov" x="1138" y="296" text-anchor="end">OpenAI</text></g>
+
+<g class="mrow" id="mLuna"><rect x="886" y="308" width="262" height="24" rx="6"/><text x="896" y="324">gpt-5.6-luna</text><text class="prov" x="1138" y="324" text-anchor="end">OpenAI</text></g>
+
+<g class="mrow" id="mSol"><rect x="886" y="336" width="262" height="24" rx="6"/><text x="896" y="352">gpt-5.6-sol</text><text class="prov" x="1138" y="352" text-anchor="end">OpenAI</text></g>
+
+<g class="mrow" id="m61"><rect x="886" y="364" width="262" height="24" rx="6"/><text x="896" y="380">gpt-6.1-sol</text><text class="prov" x="1138" y="380" text-anchor="end">OpenAI</text></g>
+
+<g class="mrow" id="mDs"><rect x="886" y="392" width="262" height="24" rx="6"/><text x="896" y="408">DeepSeek-V3.2</text><text class="prov" x="1138" y="408" text-anchor="end">DeepSeek</text></g>
+
+<g class="mrow" id="mGrok"><rect x="886" y="420" width="262" height="24" rx="6"/><text x="896" y="436">grok-4-1-fast-reasoning</text><text class="prov" x="1138" y="436" text-anchor="end">xAI</text></g>
+
+<g class="node" id="aSpeech"><rect class="box" x="656" y="356" width="186" height="86" rx="12"/><image href="assets/icons/speech.svg" x="668" y="368" width="30" height="30"/><text class="t1" x="706" y="382">Azure Speech</text><text class="t2" x="706" y="398">MAI-Voice-2.1 voices</text><text class="t2" x="668" y="424">text in, MP3 out</text></g>
+
+<g class="node" id="aImage"><rect class="box" x="656" y="510" width="224" height="76" rx="12"/><image href="assets/icons/cognitive.svg" x="668" y="522" width="30" height="30"/><text class="t1" x="706" y="536">MAI-Image-2.7</text><text class="t2" x="706" y="552">and MAI-Image-2.7-Flash</text><text class="t2" x="668" y="578">prompt in, picture out</text></g>
+
+<g class="node" id="aMon"><rect class="box" x="918" y="494" width="250" height="100" rx="12"/><image href="assets/icons/app-insights.svg" x="930" y="506" width="30" height="30"/><image href="assets/icons/log-analytics.svg" x="962" y="506" width="30" height="30"/><text class="t1" x="1000" y="520">Application Insights</text><text class="t2" x="1000" y="536">+ Log Analytics</text><text class="t2" x="930" y="562">timings, status, token counts</text><text class="t2" x="930" y="578">no prompts or answers stored</text></g>
+
+<g id="aBadge" class="badge" opacity="0"><rect rx="11" height="22" width="10"/><text x="10" y="15"></text></g>
+<g id="aDots"></g>
+</svg>
+    </div>
+    <div class="legend small mut"><span><i class="lg req"></i>request going out</span><span><i class="lg res"></i>answer coming back</span><span><i class="lg on"></i>involved in this step</span><span>Icons: official Microsoft Azure architecture icons</span></div>
+    <div class="walk">
+      <div class="panel" aria-live="polite"><div class="kicker" id="aFlow"></div><h4 id="aTitle"></h4>
+        <p id="aSimple" style="font-size:1.02rem;margin:.3em 0 .6em"></p>
+        <details id="aTechBox" open><summary class="small" style="cursor:pointer;font-weight:600;color:var(--azure-d)">Under the hood</summary><div id="aTech" class="small" style="margin-top:6px"></div></details></div>
+      <div class="panel"><div class="kicker">What travels on the wire</div><pre class="code" style="margin:6px 0 0;max-height:300px"><code id="aCode"></code></pre></div>
+    </div>
+    <div class="nav walk" style="display:flex;grid-template-columns:none">
+      <button class="btn quiet sm" id="aPrev">&#8592; Back</button><button class="btn sm" id="aNext">Next &#8594;</button>
+      <button class="btn ghost sm" id="aPlay">Play this journey</button><div class="dots" id="aDotsNav"></div><span class="small mut" id="aCount"></span>
+    </div>
+  </div>
+  <script type="application/json" id="archData">[{"id": "signup", "name": "1 · Sign in and request access", "steps": [{"t": "The app loads from GitHub Pages", "s": "Your browser downloads the app: plain web pages and JavaScript. There's no server behind it and no secret inside it.", "x": "GitHub Pages serves the repository's <code>main<\/code> branch. <code>config.js<\/code> holds only public values: the gateway address, the Google client ID, the Microsoft app (client) IDs and the tenant ID. Everything that needs a secret happens behind the gateway.", "c": "GET https://ibranibeny.github.io/foundry-model-router-workshop/demo/\n<- 200  index.html, assets, config.js\n\nwindow.STUDIO_CONFIG = {\n  gateway: \"https://apim-contoso-ai-f2539.azure-api.net\",\n  googleClientId: \"<public client ID>\",\n  msaClientId: \"<public client ID>\",\n  routerDeployment: \"model-router\" }", "n": ["aUser", "aPages"], "a": [["eLoad", 0], ["eLoad", 1]]}, {"t": "You sign in with Google or Microsoft", "s": "Google (or Microsoft, for Outlook.com) checks your password and hands the page a signed digital ID card, called a token. The page never sees your password.", "x": "Gmail: Google Identity Services returns an ID token (a JWT) issued for our OAuth client, with <code>sub<\/code> (your stable Google ID), <code>email<\/code> and <code>email_verified<\/code>. Outlook.com: the Microsoft identity platform's authorization code flow with PKCE on the <code>/consumers<\/code> endpoint returns an access token for our app's <code>access_as_user<\/code> scope.", "c": "Google ID token (a JWT), decoded:\n{ \"iss\": \"https://accounts.google.com\",\n  \"aud\": \"<our Google client ID>\",\n  \"sub\": \"<your Google user ID>\",\n  \"email\": \"you@gmail.com\", \"email_verified\": true,\n  \"exp\": <about 1 hour from now> }", "n": ["aUser", "aGoogle", "aMsa"], "a": [["eGoogle", 0], ["eGoogle", 1]]}, {"t": "The gateway checks the ID card", "s": "Every call goes through one door: the AI gateway. First it checks that the call comes from our website and that the ID card is genuine, still valid and made for this app.", "x": "The global <code>cors<\/code> policy allows only the GitHub Pages origin. The <code>consumer-auth<\/code> policy fragment runs <code>validate-jwt<\/code> against the provider's OpenID configuration (its published signing keys) and checks that the audience is our client ID. Your user ID becomes <code>g-&lt;sub&gt;<\/code> for Google or <code>m-&lt;sub&gt;<\/code> for Microsoft.", "c": "GET https://apim-contoso-ai-f2539.azure-api.net/studio/me\nAuthorization: Bearer <ID token>\nx-idp: google\n\n<validate-jwt header-name=\"Authorization\" require-scheme=\"Bearer\">\n  <openid-config url=\"https://accounts.google.com/.well-known/openid-configuration\" />\n  <audiences><audience>{{google-client-id}}<\/audience><\/audiences>\n<\/validate-jwt>", "n": ["aUser", "aApim"], "r": ["rCors", "rJwt", "rStudio"], "a": [["eStudio", 0]]}, {"t": "Are you on the guest list?", "s": "The gateway looks you up on its guest list. First visit? You're not on it yet, so the page shows a Request access button.", "x": "<code>/studio/me<\/code> reads the API Management subscription named after your user ID through Azure Resource Manager. The gateway signs in with its own managed identity, which has the API Management Service Contributor role on the gateway itself. <i>Not found<\/i> becomes <code>not_registered<\/code>.", "c": "GET https://management.azure.com/.../service/apim-contoso-ai-f2539\n    /subscriptions/g-<sub>?api-version=2024-05-01\n(authentication-managed-identity, resource https://management.azure.com/)\n<- 404 Not Found\n\nto the browser:\n<- 200 { \"status\": \"not_registered\" }", "n": ["aApim", "aArm", "aUser"], "r": ["rStudio", "rMi"], "a": [["eArm", 0], ["eArm", 1], ["eStudio", 1]]}, {"t": "You ask to join", "s": "Request access puts you on the guest list as waiting. Nobody can use the AI yet: an approver has to say yes first. Your page checks back every 20 seconds.", "x": "<code>/studio/register<\/code> creates a subscription on the <i>Contoso AI Studio<\/i> product (approval required) in the <code>submitted<\/code> state, named <code>g-&lt;sub&gt;<\/code>, with notifications off. Because the name is fixed, each person can only ever have one request.", "c": "POST https://apim-contoso-ai-f2539.azure-api.net/studio/register\n-> PUT .../subscriptions/g-<sub>?api-version=2024-05-01&notify=false\n   { \"properties\": {\n       \"scope\": \".../products/contoso-ai-studio\",\n       \"displayName\": \"<email> | <name> | google\",\n       \"state\": \"submitted\" } }\n<- 202 { \"status\": \"pending\" }", "n": ["aUser", "aApim", "aArm"], "r": ["rStudio", "rProd", "rMi"], "a": [["eStudio", 0], ["eArm", 0], ["eArm", 1], ["eStudio", 1]], "b": ["aUser", "waiting for approval"]}]}, {"id": "approve", "name": "2 · An administrator approves", "steps": [{"t": "The approver opens the console", "s": "An approver opens the approval console. It's just another page on the same website.", "x": "<code>/admin/<\/code> is static too. It holds no secret: only the admin app's client ID and the Contoso tenant ID.", "c": "GET https://ibranibeny.github.io/foundry-model-router-workshop/admin/\n<- 200  admin/index.html", "n": ["aApprover", "aPages"], "a": [["eAdminLoad", 0], ["eAdminLoad", 1]]}, {"t": "Signs in with a Contoso work account", "s": "Only Contoso staff can sign in here, and only people given the Approver role get through.", "x": "Microsoft Entra ID (single tenant) runs the authorization code flow with PKCE and issues an access token for the admin app's <code>Approvals.ReadWrite<\/code> scope. The token lists the person's app roles, here <code>Approver<\/code>.", "c": "GET https://login.microsoftonline.com/<Contoso tenant>/oauth2/v2.0/authorize\n  ?client_id=<admin app>&response_type=code\n  &scope=api://<admin app>/Approvals.ReadWrite\n  &code_challenge=...&code_challenge_method=S256\n<- access token: { \"roles\": [\"Approver\"], \"tid\": \"<Contoso tenant>\", ... }", "n": ["aApprover", "aEntra"], "a": [["eEntra", 0], ["eEntra", 1]]}, {"t": "Sees who is waiting", "s": "The console asks the gateway for the guest list and shows everyone who's waiting.", "x": "<code>GET /admin/requests<\/code> validates the Entra token (tenant, audience and the <code>Approver<\/code> role), then lists the product's subscriptions through Resource Manager with the gateway's managed identity.", "c": "GET https://apim-contoso-ai-f2539.azure-api.net/admin/requests\nAuthorization: Bearer <Entra access token>\n-> GET .../products/contoso-ai-studio/subscriptions?api-version=2024-05-01\n<- every request: name, email, sign-in provider, status, date", "n": ["aApprover", "aApim", "aArm"], "r": ["rJwt", "rAdmin", "rMi"], "a": [["eAdminApi", 0], ["eArm", 0], ["eArm", 1], ["eAdminApi", 1]]}, {"t": "Approve", "s": "One click on Approve moves the person from waiting to approved.", "x": "<code>POST /admin/requests/{id}/approve<\/code> changes the subscription state from <code>submitted<\/code> to <code>active<\/code>. Decline sets <code>rejected<\/code>, Suspend sets <code>suspended<\/code>, Reactivate sets <code>active<\/code> again, and Delete removes the record so the person can sign up again.", "c": "POST https://apim-contoso-ai-f2539.azure-api.net/admin/requests/g-<sub>/approve\n-> PATCH .../subscriptions/g-<sub>?api-version=2024-05-01\n   { \"properties\": { \"state\": \"active\" } }\n<- 200 { \"message\": \"Saved.\" }", "n": ["aApprover", "aApim", "aArm"], "r": ["rAdmin", "rProd", "rMi"], "a": [["eAdminApi", 0], ["eArm", 0], ["eArm", 1], ["eAdminApi", 1]], "b": ["aApprover", "approved"]}, {"t": "The user's page unlocks", "s": "Within 20 seconds the user's page notices and opens the studio. The gateway hands the access key only to the person it belongs to.", "x": "<code>/studio/me<\/code> now finds the subscription <code>active<\/code>, reads its primary key through Resource Manager and returns it only to the token whose user ID matches the subscription's name.", "c": "GET https://apim-contoso-ai-f2539.azure-api.net/studio/me   (every 20 seconds)\n<- 200 { \"status\": \"approved\",\n         \"key\": \"<this person's subscription key>\" }", "n": ["aUser", "aApim", "aArm"], "r": ["rStudio", "rProd"], "a": [["eStudio", 0], ["eArm", 0], ["eArm", 1], ["eStudio", 1]], "b": ["aUser", "approved"]}]}, {"id": "chat", "name": "3 · Ask a question", "steps": [{"t": "You send a question", "s": "You type a question. The page sends it to the gateway together with your ID card and your access key.", "x": "<code>POST /ai/chat<\/code> carries the sign-in token and the <code>Ocp-Apim-Subscription-Key<\/code> header. The body asks for a streamed answer and can narrow the models, change the routing mode (preview) or set the reasoning effort.", "c": "POST https://apim-contoso-ai-f2539.azure-api.net/ai/chat\nAuthorization: Bearer <token>\nOcp-Apim-Subscription-Key: <your key>\n{ \"stream\": true,\n  \"messages\": [ { \"role\": \"user\", \"content\": \"Write a Python function...\" } ],\n  \"reasoning_effort\": \"low\",        // optional\n  \"models\": [\"gpt-5.4-mini\"] }      // optional, preview", "n": ["aUser", "aApim"], "r": ["rCors", "rAi"], "a": [["eAi", 0]]}, {"t": "Three checks at the door", "s": "Is the ID card genuine? Is the access key approved, and is it yours? Are you still within your allowance? If any answer is no, the call stops here and never reaches the AI.", "x": "API Management accepts only <i>active<\/i> keys on the product. The policy confirms that the key belongs to the token's user (403 otherwise). <code>llm-token-limit<\/code> allows 30,000 tokens a minute and 200,000 a day per person: 429 over the minute limit, 403 over the daily quota.", "c": "<llm-token-limit counter-key=\"@(context.Subscription.Id)\"\n    tokens-per-minute=\"30000\"\n    token-quota=\"200000\" token-quota-period=\"Daily\"\n    estimate-prompt-tokens=\"false\" ... />\n\n<- 429 Too Many Requests   (minute limit, with Retry-After)\n<- 403 Forbidden           (daily quota)", "n": ["aApim"], "r": ["rJwt", "rProd", "rLimit"], "a": []}, {"t": "The gateway calls Foundry as itself", "s": "The gateway removes your key and signs in to Microsoft Foundry with its own identity. No Foundry key exists anywhere outside Azure.", "x": "<code>authentication-managed-identity<\/code> gets a Microsoft Entra token for <code>https://cognitiveservices.azure.com<\/code>; key authentication is turned off on the Foundry resource. The body always targets the <code>model-router<\/code> deployment. <code>routing_config<\/code> is added only when you narrowed the models or the mode (preview).", "c": "<set-header name=\"Ocp-Apim-Subscription-Key\" exists-action=\"delete\" />\n<authentication-managed-identity resource=\"https://cognitiveservices.azure.com\" />\n\nPOST https://fdy-contoso-router-f2539.openai.azure.com/openai/v1/chat/completions\n{ \"model\": \"model-router\", \"stream\": true, \"messages\": [...] }", "n": ["aApim", "aRouter"], "r": ["rMi"], "a": [["eRouter", 0]]}, {"t": "Model router picks the right model", "s": "Model router reads the question and picks the best expert for it: a small, fast model for easy questions, a reasoning model for code or maths. You don't choose; it does.", "x": "Balanced mode over a 6-model subset picks the most cost-effective model within a small quality range of the best one. If the chosen model returns a retryable error, model router fails over to the next-best model. In our tests the NIK validator prompt went to grok-4-1-fast-reasoning, which thought for 37 seconds before writing.", "c": "What model router chose in our tests (2 Dec 2026)\n\"Translate good morning into Bahasa Indonesia\"\n    -> grok-4-1-fast-reasoning      answer in 2 s\n600-word story, narrowed to gpt-5.4-mini\n    -> gpt-5.4-mini                 first words 1.8 s, done 7.1 s\nPython NIK validator with unit tests\n    -> grok-4-1-fast-reasoning      first words after 37 s (thinking)", "n": ["aRouter", "aModels"], "m": ["mGrok"], "a": [["eModels", 0]]}, {"t": "The answer streams back", "s": "The words flow back to your screen as they're written, labelled with the name of the model that answered. A reasoning model may think quietly first, so the page shows a seconds counter meanwhile.", "x": "The answer is a stream of server-sent events. The chat operation turns response buffering off (<code>buffer-response=\"false\"<\/code>), as Learn's server-sent events guidance recommends, and no outbound policy reads the answer: in our test, a policy that could read it made API Management deliver everything in one burst. Each chunk carries <code>model<\/code>; the last one carries token usage.", "c": "<forward-request timeout=\"230\" buffer-response=\"false\" />\n\ndata: {\"model\":\"grok-4-1-fast-reasoning\",\"choices\":[{\"delta\":{\"content\":\"import\"}}]}\ndata: {\"model\":\"grok-4-1-fast-reasoning\",\"choices\":[{\"delta\":{\"content\":\" unittest\"}}]}\n...\ndata: {\"choices\":[],\"usage\":{\"prompt_tokens\":...,\"completion_tokens\":...}}\ndata: [DONE]", "n": ["aModels", "aRouter", "aApim", "aUser"], "r": ["rStream"], "m": ["mGrok"], "a": [["eModels", 1], ["eRouter", 1], ["eAi", 1]]}, {"t": "Logged and metered", "s": "The gateway writes a log line: who called, how long it took and how many tokens were used. It doesn't record your question or the answer.", "x": "The Application Insights diagnostic on the <code>ai<\/code> API logs requests without their bodies. <code>llm-emit-token-metric<\/code> sends token counts with the dimensions Subscription ID, API ID, Operation ID and identity provider, so usage per person shows up in Azure Monitor.", "c": "<llm-emit-token-metric namespace=\"contoso-ai-studio\">\n  <dimension name=\"Subscription ID\" />\n  <dimension name=\"API ID\" />\n  <dimension name=\"Operation ID\" />\n  <dimension name=\"Identity provider\" value=\"@((string)context.Variables[\"idp\"])\" />\n<\/llm-emit-token-metric>", "n": ["aApim", "aMon"], "a": [["eMon", 0]]}]}, {"id": "image", "name": "4 · Make an image", "steps": [{"t": "Same door, same checks", "s": "Asking for a picture goes through the same door and the same checks. The picture allowance is 4 a minute and 24 a day per person.", "x": "<code>POST /ai/image<\/code> carries the token and the key. The image operation applies its own per-person rate limit and daily quota, keyed on the subscription.", "c": "POST https://apim-contoso-ai-f2539.azure-api.net/ai/image\nAuthorization: Bearer <token>\nOcp-Apim-Subscription-Key: <your key>\n{ \"prompt\": \"A Jakarta street market at dusk\",\n  \"quality\": \"flash\", \"size\": \"1024x1024\" }", "n": ["aUser", "aApim"], "r": ["rJwt", "rProd", "rLimit", "rAi"], "a": [["eAi", 0]]}, {"t": "MAI-Image draws it", "s": "The gateway asks Microsoft's MAI-Image model to draw the picture, again signing in as itself.", "x": "MAI-Image-2.7 isn't offered in East US 2, so it runs on a second Foundry resource in East US. The gateway calls the MAI endpoint there with its managed identity (Cognitive Services User and Azure AI User on that resource).", "c": "POST https://fdy-contoso-media-f2539.services.ai.azure.com/mai/v1/images/generations\n{ \"model\": \"mai-image-flash\", \"prompt\": \"...\", \"width\": 1024, \"height\": 1024 }", "n": ["aApim", "aImage"], "r": ["rMi"], "a": [["eImage", 0]]}, {"t": "The picture comes back", "s": "The finished picture travels back to your browser: about 11 seconds with the Flash model in our tests.", "x": "When several pictures are requested at once, the deployment can answer 429. The demo then waits for the time given in Retry-After (up to 30 seconds) and tries once more. We raised the image deployments' capacity after the video tab hit that limit.", "c": "<- 200  the picture as a base64 PNG\n   about 11 s per 1024x1024 image\n   (MAI-Image-2.7-Flash, our test)", "n": ["aImage", "aApim", "aUser"], "a": [["eImage", 1], ["eAi", 1]], "b": ["aUser", "picture ready"]}]}, {"id": "voice", "name": "5 · Hear it spoken", "steps": [{"t": "Same door, same checks", "s": "Text to read aloud goes through the same door. The voice allowance is 10 clips a minute and 60 a day per person.", "x": "<code>POST /ai/voice<\/code> sends the text, a voice, a model and an optional style. The gateway accepts only voices and styles from its own list.", "c": "POST https://apim-contoso-ai-f2539.azure-api.net/ai/voice\nOcp-Apim-Subscription-Key: <your key>\n{ \"text\": \"Selamat datang di Contoso AI Studio\",\n  \"voice\": \"id-ID-Grant\", \"model\": \"MAI-Voice-2.1-Flash\", \"style\": \"\" }", "n": ["aUser", "aApim"], "r": ["rJwt", "rProd", "rLimit", "rAi"], "a": [["eAi", 0]]}, {"t": "MAI-Voice-2.1 speaks it", "s": "The gateway writes the speaking instructions itself and asks Azure Speech to read the text with an MAI-Voice-2.1 voice.", "x": "The policy builds the SSML, so callers can't inject their own markup, then calls the Speech text-to-speech REST endpoint on the East US 2 Foundry resource with its managed identity (Cognitive Services User).", "c": "POST https://fdy-contoso-router-f2539.cognitiveservices.azure.com/tts/cognitiveservices/v1\nContent-Type: application/ssml+xml\n\n<speak version=\"1.0\" xml:lang=\"id-ID\">\n  <voice name=\"id-ID-Grant:MAI-Voice-2.1-Flash\">Selamat datang ...<\/voice>\n<\/speak>", "n": ["aApim", "aSpeech"], "r": ["rMi"], "a": [["eSpeech", 0]]}, {"t": "You hear it", "s": "An MP3 comes back and plays in your browser: 462 milliseconds for a 7-second clip in our test.", "x": "Speech returns <code>audio/mpeg<\/code>; the gateway passes it straight through to the browser's audio player.", "c": "<- 200  audio/mpeg (MP3)\n   7-second clip in 462 ms\n   (id-ID-Grant:MAI-Voice-2.1-Flash, our test)", "n": ["aSpeech", "aApim", "aUser"], "a": [["eSpeech", 1], ["eAi", 1]], "b": ["aUser", "playing"]}]}, {"id": "video", "name": "6 · Make a narrated video", "steps": [{"t": "Model router writes the storyboard", "s": "There's no MAI video model, so the app builds a video from parts. First, model router writes a three-scene storyboard.", "x": "The video tab calls <code>/ai/chat<\/code> and asks for JSON only: a title and three scenes, each with an image prompt and a line of narration. In our run, grok-4-1-fast-reasoning wrote it.", "c": "POST https://apim-contoso-ai-f2539.azure-api.net/ai/chat   (storyboard, JSON only)\n<- { \"title\": \"...\",\n     \"scenes\": [ { \"image_prompt\": \"...\", \"narration\": \"...\" },\n                 { ... }, { ... } ] }", "n": ["aUser", "aApim", "aRouter", "aModels"], "m": ["mGrok"], "a": [["eAi", 0], ["eRouter", 0], ["eModels", 0], ["eModels", 1], ["eRouter", 1], ["eAi", 1]]}, {"t": "MAI-Image draws three scenes", "s": "Next it asks MAI-Image-2.7-Flash for one picture per scene, one after another.", "x": "Three <code>/ai/image<\/code> calls at 1536x1024. With capacity 1 the third call got 429, which is why the image deployments now run with more capacity.", "c": "POST /ai/image  x3   (MAI-Image-2.7-Flash, 1536x1024)\n<- about 13 s each in our test", "n": ["aUser", "aApim", "aImage"], "a": [["eAi", 0], ["eImage", 0], ["eImage", 1], ["eAi", 1]]}, {"t": "MAI-Voice-2.1 narrates", "s": "Then MAI-Voice-2.1 reads the three narration lines as one clip.", "x": "One <code>/ai/voice<\/code> call with the English voice en-US-Harper and the MAI-Voice-2.1 model.", "c": "POST /ai/voice   { \"voice\": \"en-US-Harper\", \"model\": \"MAI-Voice-2.1\", \"text\": \"...\" }\n<- audio/mpeg", "n": ["aUser", "aApim", "aSpeech"], "a": [["eAi", 0], ["eSpeech", 0], ["eSpeech", 1], ["eAi", 1]]}, {"t": "Your browser makes the video", "s": "Finally your browser lays the pictures over the narration and records a short video you can download. No server and no video model are involved.", "x": "The pictures are drawn on a canvas, combined with the narration audio and recorded with <code>MediaRecorder<\/code> into a WebM file, entirely in the browser.", "c": "canvas.captureStream() + narration audio\n-> MediaRecorder -> video/webm\n-> Download the video", "n": ["aUser"], "a": [], "b": ["aUser", "video ready"]}]}]</script>
+
+  <h3 id="where" style="margin-top:26px">Where each piece runs</h3>
+  <div class="card" style="overflow-x:auto">
+    <table class="tbl">
+      <tr><th>Building block</th><th>In this demo</th><th>Where</th><th>Its job</th></tr>
+      <tr><td>Website</td><td>GitHub Pages from <code>ibranibeny/foundry-model-router-workshop</code></td><td>GitHub, branch <code>main</code></td><td>Guide, demo app and approval console; public IDs only</td></tr>
+      <tr><td>Google sign-in</td><td>OAuth client <i>contoso-ai-studio-web</i>, Google Cloud project <i>contoso-model-router-demo</i></td><td>Google</td><td>ID tokens for Gmail users</td></tr>
+      <tr><td>Microsoft account sign-in</td><td>App registration <i>Contoso AI Studio - personal accounts</i></td><td>Microsoft identity platform (<code>/consumers</code>)</td><td>Access tokens for Outlook.com users</td></tr>
+      <tr><td>Approver sign-in</td><td>App registration <i>Contoso AI Studio - admin console</i>, app role <code>Approver</code></td><td>Microsoft Entra ID, Contoso tenant</td><td>Decides who may approve</td></tr>
+      <tr><td>AI gateway</td><td>API Management <code>apim-contoso-ai-f2539</code></td><td>East US 2, Basic v2</td><td>CORS, token checks, approval, limits, managed identity, streaming, logs</td></tr>
+      <tr><td>Guest list</td><td>Subscriptions on the product <code>contoso-ai-studio</code> (approval required)</td><td>Inside API Management, read and written through Resource Manager</td><td>One record per person: <code>submitted</code> &#8594; <code>active</code></td></tr>
+      <tr><td>Chat</td><td>Foundry <code>fdy-contoso-router-f2539</code>, deployment <code>model-router</code> (Global Standard, 50 units, Balanced, 6-model subset)</td><td>East US 2</td><td>Picks a model for each prompt</td></tr>
+      <tr><td>Voice</td><td>Azure Speech on <code>fdy-contoso-router-f2539</code>, MAI-Voice-2.1 voices</td><td>East US 2</td><td>Text to MP3</td></tr>
+      <tr><td>Images</td><td>Foundry <code>fdy-contoso-media-f2539</code>: <code>mai-image</code> (MAI-Image-2.7, capacity 4) and <code>mai-image-flash</code> (MAI-Image-2.7-Flash, capacity 10)</td><td>East US</td><td>Prompt to picture</td></tr>
+      <tr><td>Logbook</td><td>Application Insights <code>appi-contoso-router-f2539</code> and Log Analytics <code>log-contoso-router-f2539</code></td><td>Same resource group</td><td>Request logs and token metrics</td></tr>
+      <tr><td>Gateway identity</td><td>System-assigned managed identity of the gateway</td><td>Microsoft Entra ID</td><td>Cognitive Services OpenAI User, Cognitive Services User and Azure AI User on Foundry; API Management Service Contributor on the gateway</td></tr>
+    </table>
+  </div>
+
+  <h3 id="why" style="margin-top:26px">Why it's built this way</h3>
+  <p class="small mut" style="margin-top:0">The design choices, grouped by the five pillars of the <a href="https://learn.microsoft.com/azure/well-architected/">Azure Well-Architected Framework</a>, with the trade-offs this demo accepts.</p>
+  <div class="grid g3">
+    <div class="tile"><div class="kicker">Security</div><h4>No secrets in the browser</h4><p class="small">The gateway signs in to Foundry and Resource Manager with a managed identity, and key access is off on Foundry. Tokens are checked on every call, CORS admits only our site, and approvers need an Entra app role. <i>Trade-off:</i> an approved person's API Management key sits in their browser session. That's fine for a demo; in production, rely on token validation alone or add a backend for the frontend.</p></div>
+    <div class="tile"><div class="kicker">Reliability</div><h4>Fail over, retry, add capacity</h4><p class="small">Model router fails over to the next-best model when the chosen one returns a retryable error. The demo retries one image 429 after Retry-After, and the image capacity was raised after testing. <i>Trade-off:</i> one gateway in one region; production needs zone or multi-region redundancy.</p></div>
+    <div class="tile"><div class="kicker">Cost optimization</div><h4>Pay for the model each prompt needs</h4><p class="small">Balanced routing sends easy prompts to cheaper models, and per-person limits on tokens, images and voice clips cap the spend. Models are pay-per-use. <i>Trade-off:</i> API Management Basic v2 costs about $150 a month even when nobody uses it.</p></div>
+    <div class="tile"><div class="kicker">Operational excellence</div><h4>Everything is scripted</h4><p class="small"><code>deploy.sh</code> runs steps 01 to 06, the policies live in the repository, 11 smoke tests run after each deployment, and Application Insights shows every call and its tokens.</p></div>
+    <div class="tile"><div class="kicker">Performance efficiency</div><h4>Fast where it counts</h4><p class="small">Answers stream in as they're written. Easy prompts go to fast models. <i>Reasoning effort: Low</i> and MAI-Image-2.7-Flash trade some depth for speed when the audience is waiting.</p></div>
+    <div class="tile"><div class="kicker">Learn more</div><h4>Microsoft Learn</h4><p class="small"><a href="https://learn.microsoft.com/azure/api-management/genai-gateway-capabilities">AI gateway in API Management</a> · <a href="https://learn.microsoft.com/azure/api-management/validate-jwt-policy">validate-jwt</a> · <a href="https://learn.microsoft.com/azure/api-management/api-management-howto-add-products">Products and approval</a> · <a href="https://learn.microsoft.com/azure/api-management/authentication-managed-identity-policy">Managed identity</a> · <a href="https://learn.microsoft.com/azure/api-management/llm-token-limit-policy">llm-token-limit</a> · <a href="https://learn.microsoft.com/azure/api-management/how-to-server-sent-events">Server-sent events</a> · <a href="https://learn.microsoft.com/azure/foundry/openai/concepts/model-router">Model router</a> · <a href="https://learn.microsoft.com/azure/foundry/openai/how-to/model-router-apis">Call model router</a></p></div>
+  </div>
+</section>
 <!-- ============ 5. LIVE DEMO AND DEPLOY ============ -->
 <section class="sec" id="deploy">
   <div class="cover" style="min-height:170px">
-    <div class="eyebrow"><span class="num">5</span> Live demo and deployment</div>
+    <div class="eyebrow"><span class="num">6</span> Live demo and deployment</div>
     <h2>Contoso AI Studio: sign in, get approved, create</h2>
     <p class="lead">A static GitHub Pages app for chat (model router), images (MAI-Image), voice (MAI-Voice-2.1) and a narrated video, behind the API Management gateway in East US 2. Users sign in with Gmail or Outlook.com; an administrator approves them in the approval console.</p>
     <div class="cta" style="display:flex;gap:10px;flex-wrap:wrap;margin-top:12px"><a class="btn" href="demo/">Open the live demo</a><a class="btn ghost" href="admin/">Approval console (admins)</a></div>
@@ -735,7 +925,7 @@ az ad app delete --id <span class="v">$MSA_APP_ID</span>; az ad app delete --id 
       { t: '5. Fair use per person', n: ['nApim'], e: [], p: ['pLim'], x: '<code>llm-token-limit</code> keys the limits on the user\'s subscription: 30,000 tokens a minute and 200,000 a day for chat, returning 429 or 403 with retry information. Images and voice use <code>rate-limit-by-key</code> and <code>quota-by-key</code>.', c: '<llm-token-limit counter-key="@(context.Subscription.Id)"\n   tokens-per-minute="30000" token-quota="200000" token-quota-period="Daily"\n   estimate-prompt-tokens="false"\n   remaining-quota-tokens-header-name="x-gw-quota-remaining" />' },
       { t: '6. The gateway signs in to Foundry as itself', n: ['nApim', 'nRouter'], e: ['e3'], p: ['pMi'], x: 'Foundry has local (key) authentication disabled. The gateway removes the caller\'s credentials and gets a Microsoft Entra token with its system-assigned managed identity (Cognitive Services OpenAI User and Azure AI User on the resource).', c: '<set-header name="Ocp-Apim-Subscription-Key" exists-action="delete" />\n<authentication-managed-identity resource="https://cognitiveservices.azure.com" />\n<set-backend-service backend-id="foundry-openai" />\n<rewrite-uri template="/chat/completions" />' },
       { t: '7. Model router picks the model', n: ['nRouter', 'nModels'], e: ['e4'], p: [], x: 'The body always targets the deployment name <code>model-router</code>. The router chooses from the 6-model subset in Balanced mode and answers in the same API format. Optional per-request controls narrow the models or change the mode (preview).', c: 'POST /openai/v1/chat/completions\n{ "model": "model-router", "messages": [...],\n  "routing_config": { "models": ["gpt-5.6-luna","gpt-5.6-sol"] } }   // optional, preview\n\n<- { "model": "gpt-5.6-luna-2026-07-09", "usage": {...}, "choices": [...] }' },
-      { t: '8. Answer, headers and metrics', n: ['nApim', 'nAppi', 'nBrowser'], e: ['e7', 'e2'], p: ['pMet'], x: 'The gateway copies the answering model to <code>x-gw-model</code> and adds timings and remaining-token headers for the live flow panel. <code>llm-emit-token-metric</code> sends token counts per subscription to Application Insights.', c: '<llm-emit-token-metric namespace="contoso-ai-studio">\n  <dimension name="Subscription ID" />\n  <dimension name="Identity provider" value="@((string)context.Variables[&quot;idp&quot;])" />\n</llm-emit-token-metric>' },
+      { t: '8. Answer, headers and metrics', n: ['nApim', 'nAppi', 'nBrowser'], e: ['e7', 'e2'], p: ['pMet'], x: 'The answer streams straight back: every chunk names the model that answered, so the gateway never reads the answer. It adds timing and remaining-token headers for the live flow panel. <code>llm-emit-token-metric</code> sends token counts per subscription to Application Insights.', c: '<llm-emit-token-metric namespace="contoso-ai-studio">\n  <dimension name="Subscription ID" />\n  <dimension name="Identity provider" value="@((string)context.Variables[&quot;idp&quot;])" />\n</llm-emit-token-metric>' },
       { t: '9. Images and voice take the same gate', n: ['nApim', 'nImg', 'nSpeech'], e: ['e5', 'e6'], p: ['pMi', 'pLim'], x: 'MAI-Image-2.7 and Flash run on a second Foundry resource in East US. MAI-Voice-2.1 is an Azure Speech voice on the East US 2 resource: the gateway builds the SSML itself, so callers can only choose an allowed voice and style.', c: 'POST /mai/v1/images/generations  { "model": "mai-image-flash", "prompt": "...", "width": 1024, "height": 1024 }\n\nPOST /tts/cognitiveservices/v1   (application/ssml+xml)\n<voice name="id-ID-Grant:MAI-Voice-2.1-Flash">Selamat datang ...</voice>' },
       { t: '10. Approvals', n: ['nAdmin', 'nApim', 'nArm'], e: ['e8', 'e9'], p: ['pAdm'], x: 'Approvers sign in with their Contoso work account; only users with the <code>Approver</code> app role get a token. The admin API validates it and changes the subscription state through Azure Resource Manager with the gateway\'s managed identity (API Management Service Contributor on itself).', c: 'PATCH {apim}/subscriptions/g-1234...?api-version=2024-05-01\nIf-Match: *\n{ "properties": { "state": "active" } }      // approve\n{ "properties": { "state": "suspended" } }   // suspend' }
     ];
@@ -794,6 +984,89 @@ az ad app delete --id <span class="v">$MSA_APP_ID</span>; az ad app delete --id 
       log('');
     });
     $('#lfClear').addEventListener('click', function () { out.textContent = '// results appear here'; });
+  })();
+
+  /* ---------- 5. architecture explorer ---------- */
+  (function () {
+    var svg = $('#archsvg'), dataEl = $('#archData'); if (!svg || !dataEl) return;
+    var FLOWS = JSON.parse(dataEl.textContent), fi = 0, si = 0, run = 0, playing = null, pinned = false;
+    var NS = 'http://www.w3.org/2000/svg', dotsG = $('#aDots'), badge = $('#aBadge');
+    function el(id) { return document.getElementById(id); }
+    function clearHl() { $$('#archsvg .node, #archsvg .row, #archsvg .mrow, #archsvg .edge').forEach(function (x) { x.classList.remove('on', 'back'); }); }
+    function hl(st) {
+      clearHl(); svg.classList.add('focus');
+      (st.n || []).concat(st.r || [], st.m || []).forEach(function (id) { var e = el(id); if (e) e.classList.add('on'); });
+      var fw = {}, bk = {};
+      (st.a || []).forEach(function (s) { (s[1] ? bk : fw)[s[0]] = 1; });
+      Object.keys(fw).forEach(function (id) { el(id).classList.add('on'); });
+      Object.keys(bk).forEach(function (id) { if (!fw[id]) el(id).classList.add('on', 'back'); });
+    }
+    function showBadge(b) {
+      if (!b) { badge.setAttribute('opacity', 0); return; }
+      var box = document.querySelector('#' + b[0] + ' .box'); if (!box) return;
+      var t = badge.querySelector('text'), r = badge.querySelector('rect'); t.textContent = b[1];
+      var w = t.getComputedTextLength() + 20, x = +box.getAttribute('x') + +box.getAttribute('width') - w + 8, y = +box.getAttribute('y') - 13;
+      r.setAttribute('width', w); badge.setAttribute('transform', 'translate(' + x + ',' + y + ')'); badge.setAttribute('opacity', 1);
+    }
+    function animate(segs, token, done) {
+      if (reduce || !segs.length) return;
+      var k = 0;
+      (function next() {
+        if (token !== run) return;
+        if (k >= segs.length) { done(); return; }
+        var s = segs[k++], p = el(s[0]); if (!p) { next(); return; }
+        var L = p.getTotalLength(), back = !!s[1], dur = Math.max(500, Math.min(1300, L * 2.4)), t0 = null;
+        var c = document.createElementNS(NS, 'circle'); c.setAttribute('r', 7); c.setAttribute('class', 'pkt ' + (back ? 'res' : 'req')); dotsG.appendChild(c);
+        function f(ts) {
+          if (token !== run) { c.remove(); return; }
+          if (!t0) t0 = ts; var q = Math.min(1, (ts - t0) / dur), pt = p.getPointAtLength(L * (back ? 1 - q : q));
+          c.setAttribute('cx', pt.x); c.setAttribute('cy', pt.y);
+          if (q < 1) requestAnimationFrame(f); else { c.remove(); next(); }
+        }
+        requestAnimationFrame(f);
+      })();
+    }
+    function go(k) {
+      var f = FLOWS[fi]; si = Math.max(0, Math.min(f.steps.length - 1, k)); var st = f.steps[si];
+      run++; var token = run; pinned = false; while (dotsG.firstChild) dotsG.removeChild(dotsG.firstChild);
+      hl(st); showBadge(st.b);
+      $('#aFlow').textContent = f.name.replace(/^\d+ · /, '') + ' · step ' + (si + 1) + ' of ' + f.steps.length;
+      $('#aTitle').textContent = st.t; $('#aSimple').textContent = st.s; $('#aTech').innerHTML = st.x; $('#aCode').textContent = st.c;
+      $$('#aDotsNav i').forEach(function (d, j) { d.classList.toggle('on', j === si); });
+      $('#aCount').textContent = (si + 1) + ' / ' + f.steps.length;
+      $('#aPrev').disabled = si === 0 && fi === 0;
+      $('#aNext').innerHTML = si < f.steps.length - 1 ? 'Next &#8594;' : (fi < FLOWS.length - 1 ? 'Next journey &#8594;' : 'Start again &#8635;');
+      if ((st.a || []).length) (function loop() { animate(st.a, token, function () { setTimeout(function () { if (token === run) loop(); }, 1200); }); })();
+    }
+    function pick(k) {
+      fi = (k + FLOWS.length) % FLOWS.length;
+      $$('#archTabs button').forEach(function (b, j) { b.classList.toggle('on', j === fi); b.setAttribute('aria-selected', j === fi ? 'true' : 'false'); });
+      var nav = $('#aDotsNav'); nav.innerHTML = '';
+      FLOWS[fi].steps.forEach(function (s, j) { var d = document.createElement('i'); d.title = s.t; d.addEventListener('click', function () { stop(); go(j); }); nav.appendChild(d); });
+      go(0);
+    }
+    function stop() { if (playing) { clearTimeout(playing); playing = null; } $('#aPlay').textContent = 'Play this journey'; }
+    function schedule() {
+      var st = FLOWS[fi].steps[si];
+      playing = setTimeout(function () { if (si < FLOWS[fi].steps.length - 1) { go(si + 1); schedule(); } else stop(); }, Math.max(5000, Math.min(11000, st.s.length * 48)));
+    }
+    var tabs = $('#archTabs');
+    FLOWS.forEach(function (f, k) { var b = document.createElement('button'); b.type = 'button'; b.setAttribute('role', 'tab'); b.textContent = f.name; b.addEventListener('click', function () { stop(); pick(k); }); tabs.appendChild(b); });
+    $('#aNext').addEventListener('click', function () { stop(); if (si < FLOWS[fi].steps.length - 1) go(si + 1); else pick(fi + 1); });
+    $('#aPrev').addEventListener('click', function () { stop(); if (si > 0) go(si - 1); else if (fi > 0) { pick(fi - 1); go(FLOWS[fi].steps.length - 1); } });
+    $('#aPlay').addEventListener('click', function () { if (playing) { stop(); return; } this.textContent = 'Pause'; if (si === FLOWS[fi].steps.length - 1) go(0); schedule(); });
+    // building blocks: light up their part of the diagram
+    $$('.bb').forEach(function (t) {
+      var ids = t.getAttribute('data-hl').split(',');
+      function on() { run++; while (dotsG.firstChild) dotsG.removeChild(dotsG.firstChild); badge.setAttribute('opacity', 0); clearHl(); svg.classList.add('focus');
+        ids.forEach(function (id) { var e = el(id); if (!e) return; e.classList.add('on');
+          if (id === 'aApim') $$('#archsvg .row').forEach(function (r) { r.classList.add('on'); });
+          if (id === 'aModels') $$('#archsvg .mrow').forEach(function (r) { r.classList.add('on'); }); }); }
+      function off() { if (!pinned) go(si); }
+      t.addEventListener('mouseenter', on); t.addEventListener('mouseleave', off); t.addEventListener('focus', on); t.addEventListener('blur', off);
+      t.addEventListener('click', function () { stop(); on(); pinned = true; svg.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'center' }); });
+    });
+    pick(0);
   })();
 
   /* ---------- live pool on load ---------- */
