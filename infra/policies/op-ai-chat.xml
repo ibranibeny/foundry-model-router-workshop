@@ -92,13 +92,8 @@
   </backend>
   <outbound>
     <base />
-    <set-header name="x-gw-model" exists-action="override">
-      <value>@{
-        if (context.Response.StatusCode != 200 || (bool)context.Variables["stream"]) { return ""; }   // a streamed body is never read here
-        var r = context.Response.Body.As<JObject>(preserveContent: true);
-        return (string)r["model"] ?? "";
-      }</value>
-    </set-header>
+    <!-- No outbound policy reads the response body: any body access makes API Management buffer the whole answer,
+         which defeats streaming. The model that answered is in the response's model field (and on every streamed chunk). -->
     <set-header name="x-gw-route-mode" exists-action="override">
       <value>@{
         var m = (string)context.Variables["mode"]; var l = (string)context.Variables["models"]; var e = (string)context.Variables["effort"];

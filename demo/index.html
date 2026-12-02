@@ -541,11 +541,12 @@
     var lang = $('#vlang').value.slice(0, 2) === 'id' ? 'Bahasa Indonesia' : 'English';
     try {
       vstep(0, 'run');
-      var r = await gw('/ai/chat', { method: 'POST', key: true, kind: 'chat', label: 'POST /ai/chat (storyboard)', body: { messages: [
+      var tsb = performance.now(), r = await gw('/ai/chat', { method: 'POST', key: true, kind: 'chat', label: 'POST /ai/chat (storyboard)', trace: false, body: { messages: [
         { role: 'system', content: 'You write storyboards for 15-second explainer videos. Reply with JSON only, no code fences.' },
         { role: 'user', content: 'Topic: ' + idea + '\nReturn {"title": string, "scenes": [{"image_prompt": string, "narration": string}]} with exactly 3 scenes. image_prompt: a vivid, text-free illustration description in English, flat isometric style, soft Azure blue palette. narration: one sentence in ' + lang + ', max 22 words.' }] } });
-      if (!r.ok) throw new Error('Storyboard: ' + await errText(r));
+      if (!r.ok) { trace('POST /ai/chat (storyboard)', r, { ms: performance.now() - tsb }); throw new Error('Storyboard: ' + await errText(r)); }
       var j = await r.json(), txt = j.choices[0].message.content, sb;
+      trace('POST /ai/chat (storyboard)', r, { ms: performance.now() - tsb, model: j.model });
       try { sb = JSON.parse(txt.slice(txt.indexOf('{'), txt.lastIndexOf('}') + 1)); } catch (e) { throw new Error('The storyboard was not valid JSON. Try again.'); }
       var scenes = (sb.scenes || []).slice(0, 3); if (scenes.length < 3) throw new Error('The storyboard had fewer than 3 scenes. Try again.');
       vstep(0, 'done', 'Storyboard by <b>' + esc(j.model) + '</b>: ' + esc(sb.title || ''));
