@@ -99,13 +99,15 @@ if [ "$IMG_ACCOUNT" != "$FOUNDRY" ] && ! az cognitiveservices account show -n "$
 fi
 save IMG_ACCOUNT "$IMG_ACCOUNT"; save IMG_LOCATION "$IMG_LOC"
 save IMG_ACCOUNT_ID "$RG_ID/providers/Microsoft.CognitiveServices/accounts/$IMG_ACCOUNT"
-deploy_img() { # DEPLOYMENT MODEL VERSION
-  if az cognitiveservices account deployment show -g "$RG" -n "$IMG_ACCOUNT" --deployment-name "$1" -o none 2>/dev/null; then ok "$1 already deployed"; return 0; fi
+# MAI image capacity: with 1 unit, the video tab's 3 back-to-back scenes got HTTP 429 in our run. The quota we saw
+# was 12 per model in East US; check Foundry > Manage > Quota for yours and override with IMG_CAPACITY / IMG_FLASH_CAPACITY.
+: "${IMG_CAPACITY:=4}"; : "${IMG_FLASH_CAPACITY:=10}"
+deploy_img() { # DEPLOYMENT MODEL VERSION CAPACITY  (create or update)
   az cognitiveservices account deployment create -g "$RG" -n "$IMG_ACCOUNT" --deployment-name "$1" \
-    --model-format Microsoft --model-name "$2" --model-version "$3" --sku-name GlobalStandard --sku-capacity 1 -o none && ok "$1 -> $2 ($3)"
+    --model-format Microsoft --model-name "$2" --model-version "$3" --sku-name GlobalStandard --sku-capacity "$4" -o none && ok "$1 -> $2 ($3), capacity $4"
 }
-deploy_img mai-image "MAI-Image-2.7" "2026-11-02" || deploy_img mai-image "MAI-Image-2.6" "2026-07-31"
-deploy_img mai-image-flash "MAI-Image-2.7-Flash" "2026-11-02" || deploy_img mai-image-flash "MAI-Image-2.6-Flash" "2026-07-31" || true
+deploy_img mai-image "MAI-Image-2.7" "2026-11-02" "$IMG_CAPACITY" || deploy_img mai-image "MAI-Image-2.6" "2026-07-31" "$IMG_CAPACITY"
+deploy_img mai-image-flash "MAI-Image-2.7-Flash" "2026-11-02" "$IMG_FLASH_CAPACITY" || deploy_img mai-image-flash "MAI-Image-2.6-Flash" "2026-07-31" "$IMG_FLASH_CAPACITY" || true
 
 step "2.5  Deployments"
 az cognitiveservices account deployment list -g "$RG" -n "$FOUNDRY" --query "[].{deployment:name, model:properties.model.name, version:properties.model.version, sku:sku.name, capacity:sku.capacity}" -o table

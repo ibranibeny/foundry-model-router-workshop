@@ -27,6 +27,15 @@
 .msg.user{align-self:flex-end;background:var(--azure);color:#fff;border-bottom-right-radius:4px}
 .msg.bot{align-self:flex-start;background:#fff;border:1px solid var(--line);border-bottom-left-radius:4px}
 .msg.err{align-self:flex-start;background:#FDE7E9;border:1px solid #F1B5BB;color:#7A1C22}
+.md{white-space:normal}
+.md code{font-family:Consolas,'Cascadia Code',monospace;font-size:.86em;background:#F3F4F7;border-radius:4px;padding:1px 4px}
+.md pre.mdcode{background:#1E1E2E;color:#E6E6F0;border-radius:8px;padding:10px 12px;overflow:auto;margin:8px 0;white-space:pre}
+.md pre.mdcode code{background:none;padding:0;color:inherit}
+.md table.mdt{border-collapse:collapse;margin:8px 0;font-size:.9em}
+.md .mdt th,.md .mdt td{border:1px solid var(--line);padding:5px 8px;text-align:left;vertical-align:top}
+.md .mdt th{background:#F5F7FA}
+.md ul.mdl,.md ol.mdl{margin:6px 0 6px 20px;padding:0}
+.md .mdh{font-weight:700;margin:8px 0 4px}
 .meta{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
 .mbadge{display:inline-flex;align-items:center;gap:6px;font-size:.76rem;font-weight:700;padding:2px 9px;border-radius:999px;color:#fff}
 .mstat{font-size:.74rem;color:var(--muted);background:#F4F6FA;border-radius:999px;padding:2px 8px}
@@ -370,6 +379,38 @@
     'A train leaves Jakarta at 09:10 at 80 km/h; another leaves Bandung (150 km away) at 09:40 at 70 km/h toward it. When and where do they meet? Show the reasoning.',
     'Classify this ticket as billing, technical or account: "I was charged twice this month."', 'Compare Balanced, Quality and Cost routing modes in a short table.'];
   SAMPLES.forEach(function (s) { var b = document.createElement('button'); b.textContent = s.length > 46 ? s.slice(0, 44) + '...' : s; b.title = s; b.onclick = function () { $('#q').value = s; $('#q').focus(); }; $('#samples').appendChild(b); });
+  // Model answers are Markdown. Escape everything first, then add a small, safe subset of tags.
+  function md(src) {
+    var s = esc(src).replace(/\r\n/g, '\n'), blocks = [];
+    s = s.replace(/```[\w-]*\n([\s\S]*?)```/g, function (_, code) { blocks.push('<pre class="mdcode"><code>' + code.replace(/\n$/, '') + '</code></pre>'); return '\u0000' + (blocks.length - 1) + '\u0000'; });
+    function inline(t) {
+      return t.replace(/`([^`]+)`/g, '<code>$1</code>').replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>')
+        .replace(/(^|[^*])\*([^*\s][^*]*)\*/g, '$1<i>$2</i>')
+        .replace(/\[([^\]]+)\]\((https:\/\/[^\s)]+)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>');
+    }
+    var L = s.split('\n'), i = 0, html = '', prev = '', LIST = /^\s*([-*\u2022]|\d+[.)])\s+/, ROW = /^\s*\|.*\|\s*$/;
+    function cells(r) { return r.trim().replace(/^\||\|$/g, '').split('|').map(function (c) { return inline(c.trim()); }); }
+    while (i < L.length) {
+      var l = L[i], t = l.trim();
+      if (/^\u0000\d+\u0000$/.test(t)) { html += blocks[+t.slice(1, -1)]; prev = 'block'; i++; continue; }
+      if (ROW.test(l) && i + 1 < L.length && /^\s*\|?\s*:?-{2,}/.test(L[i + 1])) {
+        var rows = []; while (i < L.length && ROW.test(L[i])) { rows.push(L[i]); i++; }
+        html += '<table class="mdt"><tr>' + cells(rows[0]).map(function (c) { return '<th>' + c + '</th>'; }).join('') + '</tr>' +
+          rows.slice(2).map(function (r) { return '<tr>' + cells(r).map(function (c) { return '<td>' + c + '</td>'; }).join('') + '</tr>'; }).join('') + '</table>';
+        prev = 'block'; continue;
+      }
+      var h = l.match(/^#{1,4}\s+(.*)$/); if (h) { html += '<div class="mdh">' + inline(h[1]) + '</div>'; prev = 'block'; i++; continue; }
+      if (LIST.test(l)) {
+        var ol = /^\s*\d+[.)]/.test(l), items = [];
+        while (i < L.length && LIST.test(L[i])) { items.push('<li>' + inline(L[i].replace(LIST, '')) + '</li>'); i++; }
+        html += (ol ? '<ol class="mdl">' : '<ul class="mdl">') + items.join('') + (ol ? '</ol>' : '</ul>'); prev = 'block'; continue;
+      }
+      if (t === '') { if (prev === 'text') { html += '<br>'; prev = 'gap'; } }
+      else { html += (prev === 'text' || prev === 'gap' ? '<br>' : '') + inline(l); prev = 'text'; }
+      i++;
+    }
+    return html;
+  }
   function addMsg(cls, html) { var d = document.createElement('div'); d.className = 'msg ' + cls; d.innerHTML = html; $('#msgs').appendChild(d); $('#msgs').scrollTop = 1e9; return d; }
   function bump(model) { dist[model] = (dist[model] || 0) + 1; var tot = 0, k; for (k in dist) tot += dist[k];
     var rows = Object.keys(dist).sort(function (a, b) { return dist[b] - dist[a]; }).map(function (m) { var p = provider(m);
@@ -391,7 +432,7 @@
       history.push({ role: 'assistant', content: txt });
       $('#tModel').textContent = m.length > 14 ? m.slice(0, 13) + '…' : m; $('#tModel2').textContent = p;
       var el = (r.headers.get('x-gw-elapsed-ms') || '').split(';')[0];
-      wait.innerHTML = esc(txt) + '<div class="meta"><span class="mbadge" style="background:' + (COLORS[p] || '#0078D4') + '">' + esc(m) + '</span><span class="mstat">' + esc(p) + '</span>' +
+      wait.innerHTML = '<div class="md">' + md(txt) + '</div><div class="meta"><span class="mbadge" style="background:' + (COLORS[p] || '#0078D4') + '">' + esc(m) + '</span><span class="mstat">' + esc(p) + '</span>' +
         (j.usage ? '<span class="mstat">' + j.usage.prompt_tokens + ' in / ' + j.usage.completion_tokens + ' out tokens</span>' : '') + (el ? '<span class="mstat">' + el + ' ms</span>' : '') +
         '<span class="mstat">' + esc(r.headers.get('x-gw-route-mode') || '') + '</span></div>';
       bump(m);
@@ -401,8 +442,15 @@
   $('#send').onclick = send; $('#q').addEventListener('keydown', function (e) { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); } });
   $('#clearChat').onclick = function (e) { e.preventDefault(); history = []; $('#msgs').innerHTML = ''; };
   // image
+  function sleep(ms) { return new Promise(function (res) { setTimeout(res, ms); }); }
   async function makeImage(prompt, quality, size, label) {
-    var r = await gw('/ai/image', { method: 'POST', body: { prompt: prompt, quality: quality, size: size }, key: true, kind: 'image', label: label || 'POST /ai/image' });
+    var opt = { method: 'POST', body: { prompt: prompt, quality: quality, size: size }, key: true, kind: 'image', label: label || 'POST /ai/image' };
+    var r = await gw('/ai/image', opt);
+    if (r.status === 429) {   // the model's own rate limit: wait what it asks (max 30 s) and try once more
+      var wait = Math.min(30, parseInt(r.headers.get('retry-after') || '12', 10) || 12);
+      toast('MAI-Image is busy - retrying in ' + wait + ' s'); await sleep(wait * 1000);
+      r = await gw('/ai/image', opt);
+    }
     if (!r.ok) throw new Error((r.status === 429 ? 'Limit reached: ' : 'Error ' + r.status + ': ') + await errText(r));
     var j = await r.json(); var b = j.data && j.data[0] && (j.data[0].b64_json || j.data[0].url); if (!b) throw new Error('No image in the response');
     return { src: b.indexOf('http') === 0 ? b : 'data:image/png;base64,' + b, model: r.headers.get('x-gw-model') };
