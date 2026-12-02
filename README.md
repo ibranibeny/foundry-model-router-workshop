@@ -20,6 +20,21 @@ bash infra/deploy.sh 2>&1 | tee ~/deploy.log
 Defaults: East US 2, resource group `rg-contoso-model-router`. Override any setting first, for example `export LOCATION=swedencentral`.
 Step 5 prints `config.js` for the site (public identifiers only).
 
+## Change the models behind model router
+
+```bash
+bash infra/pool.sh show                       # mode + model subset
+bash infra/pool.sh pool                       # every model the router can use in your region
+bash infra/pool.sh add gpt-6.1-sol            # GPT, DeepSeek, Grok, MAI: nothing to deploy
+export CLAUDE_ORGANIZATION_NAME="<your org>" CLAUDE_COUNTRY_CODE=US CLAUDE_INDUSTRY=technology
+bash infra/pool.sh add claude-sonnet-5        # Claude: deployed first (Global Standard, version 1), then added
+bash infra/pool.sh mode cost                  # balanced | quality | cost
+bash infra/pool.sh test claude-sonnet-5       # one request restricted to that model (preview)
+```
+
+Claude needs a paid Azure subscription that can buy Azure Marketplace offers in a country where Anthropic sells it
+(not CSP, credit-only, free-trial or internal subscriptions).
+
 ## How it fits together
 
 Browser (GitHub Pages) -> Azure API Management (validate-jwt for Google / Microsoft account tokens, approval = an API Management

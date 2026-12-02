@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Contoso AI Studio - approval console</title>
+<link rel="icon" href="../assets/icons/apim.svg">
+<link rel="stylesheet" href="../assets/site.css">
+<style>
+.bar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;justify-content:space-between}
+.counts{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin:14px 0}
+.counts .tile .big{font-size:1.7rem}
+.who{display:flex;align-items:center;gap:10px}
+.avatar{width:36px;height:36px;border-radius:50%;display:grid;place-items:center;background:var(--grad);color:#fff;font-weight:700}
+.st{display:inline-flex;font-size:.76rem;font-weight:700;padding:2px 9px;border-radius:999px}
+.st.pending{background:#FFF4CE;color:#7A5300}.st.approved{background:#E5F5E5;color:#0B6A0B}.st.rejected,.st.suspended{background:#FDE7E9;color:#A4262C}.st.other{background:#EEF0F4;color:#444}
+.acts{display:flex;gap:6px;flex-wrap:wrap}
+.toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#1B1B1F;color:#fff;padding:10px 16px;border-radius:10px;box-shadow:0 10px 30px rgba(0,0,0,.25);font-size:.9rem;z-index:90;display:none}
+.toast.on{display:block}
+.msbtn{display:inline-flex;align-items:center;gap:10px;border:1px solid #8C8C8C;background:#fff;color:#5E5E5E;font:600 15px/1 "Segoe UI",Arial,sans-serif;height:41px;padding:0 14px;border-radius:4px;cursor:pointer}
+.mslogo{display:grid;grid-template-columns:9px 9px;gap:1px}.mslogo i{width:9px;height:9px;display:block}
+@media (max-width:760px){.counts{grid-template-columns:repeat(2,minmax(0,1fr))}}
+</style>
+<script src="../config.js"></script>
+<script src="../assets/auth.js"></script>
+</head>
+<body>
+<header class="topbar">
+  <a class="brand" href="../"><img src="../assets/icons/apim.svg" alt=""> Contoso AI Studio <small>approval console</small></a>
+  <nav><a href="../">Guide</a><a href="../demo/">Live demo</a><a href="../#deploy">Deploy it</a></nav>
+</header>
+<div class="wrap" style="padding-bottom:60px">
+  <div class="cover" style="min-height:170px">
+    <div class="eyebrow"><span class="num">&#10003;</span> Management system</div>
+    <h2 style="color:var(--azure);max-width:24ch">Approve who can use the demo</h2>
+    <p class="lead">Every sign-up is an Azure API Management subscription request on the <b>Contoso AI Studio</b> product. Approve turns it <b>active</b>, so the gateway accepts that person's calls; decline or suspend blocks them at the gateway.</p>
+  </div>
+  <div id="out" class="card"></div>
+  <div id="main" style="display:none">
+    <div class="counts">
+      <div class="tile"><h4>Pending</h4><div class="big" id="cPending">0</div></div>
+      <div class="tile"><h4>Approved</h4><div class="big" id="cApproved">0</div></div>
+      <div class="tile"><h4>Declined or suspended</h4><div class="big" id="cBlocked">0</div></div>
+      <div class="tile"><h4>Total requests</h4><div class="big" id="cTotal">0</div></div>
+    </div>
+    <div class="card">
+      <div class="bar">
+        <div class="row"><span class="chip on" data-f="pending">Pending</span><span class="chip" data-f="approved">Approved</span><span class="chip" data-f="blocked">Declined / suspended</span><span class="chip" data-f="all">All</span></div>
+        <div class="row"><span class="small mut" id="upd"></span><button class="btn quiet sm" id="reload">Refresh</button></div>
+      </div>
+      <div class="scroll" style="margin-top:12px"><table class="tbl" id="tbl"><thead><tr><th>Person</th><th>Signed in with</th><th>Status</th><th>Requested</th><th>Actions</th></tr></thead><tbody></tbody></table></div>
+      <p class="tiny mut" style="margin-top:10px">Changes apply at the gateway within a few seconds. Delete removes the request completely, so the person can sign up again.</p>
+    </div>
+  </div>
+</div>
+<div class="toast" id="toast"></div>
+<script>
+(function () {
+  var CFG = window.STUDIO_CONFIG || {}, GW = (CFG.gateway || '').replace(/\/$/, '');
+  var REDIRECT = location.origin + location.pathname.replace(/index\.html$/, '');
+  var $ = function (s) { return document.querySelector(s); };
+  var T = JSON.parse(sessionStorage.getItem('cas:admin') || 'null'), items = [], filter = 'pending', timer = null;
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+  function toast(t) { var e = $('#toast'); e.textContent = t; e.classList.add('on'); clearTimeout(e._t); e._t = setTimeout(function () { e.classList.remove('on'); }, 3800); }
+  function signIn() {
+    Auth.start({ key: 'adm', authority: 'https://login.microsoftonline.com/' + CFG.tenantId, clientId: CFG.adminClientId, redirectUri: REDIRECT,
+      scope: 'openid profile api://' + CFG.adminClientId + '/Approvals.ReadWrite', prompt: 'select_account' });
+  }
+  function signedOut(msg) {
+    $('#main').style.display = 'none';
+    $('#out').innerHTML = (msg ? '<div class="note bad"><b>Sign-in problem</b>' + esc(msg) + '</div>' : '') +
+      '<h3>Sign in as an approver</h3><p class="mut">Use your Contoso work account. Only accounts with the <b>Approver</b> app role on the <i>Contoso AI Studio - admin console</i> app registration can sign in.</p>' +
+      '<button class="msbtn" id="si"><span class="mslogo"><i style="background:#F25022"></i><i style="background:#7FBA00"></i><i style="background:#00A4EF"></i><i style="background:#FFB900"></i></span>Sign in with Microsoft</button>';
+    $('#si').onclick = signIn;
+  }
+  async function api(path, method) {
+    var r = await fetch(GW + path, { method: method || 'GET', headers: { Authorization: 'Bearer ' + T.access_token } });
+    var txt = await r.text(), j; try { j = JSON.parse(txt); } catch (e) { j = { message: txt }; }
+    if (r.status === 401) { T = null; sessionStorage.removeItem('cas:admin'); signedOut(j.message || 'Your session expired.'); throw new Error('signed out'); }
+    if (!r.ok) throw new Error(j.message || j.error || ('Error ' + r.status));
+    return j;
+  }
+  function bucket(s) { return s === 'pending' ? 'pending' : s === 'approved' ? 'approved' : (s === 'rejected' || s === 'suspended') ? 'blocked' : 'other'; }
+  function render() {
+    var c = { pending: 0, approved: 0, blocked: 0 }; items.forEach(function (i) { var b = bucket(i.status); if (c[b] != null) c[b]++; });
+    $('#cPending').textContent = c.pending; $('#cApproved').textContent = c.approved; $('#cBlocked').textContent = c.blocked; $('#cTotal').textContent = items.length;
+    var rows = items.filter(function (i) { return filter === 'all' || bucket(i.status) === filter; })
+      .sort(function (a, b) { return String(b.requested).localeCompare(String(a.requested)); })
+      .map(function (i) {
+        var st = bucket(i.status), cls = st === 'blocked' ? i.status : (st === 'other' ? 'other' : st);
+        var acts = [];
+        if (i.status === 'pending') acts.push('<button class="btn ok sm" data-a="approve">Approve</button>', '<button class="btn bad sm" data-a="reject">Decline</button>');
+        if (i.status === 'approved') acts.push('<button class="btn warn sm" data-a="suspend">Suspend</button>');
+        if (i.status === 'suspended' || i.status === 'rejected') acts.push('<button class="btn ok sm" data-a="reactivate">Approve</button>');
+        acts.push('<button class="btn quiet sm" data-a="delete">Delete</button>');
+        return '<tr data-id="' + esc(i.id) + '"><td><b>' + esc(i.name || '(no name)') + '</b><div class="small mut">' + esc(i.email) + '</div></td><td>' + esc(i.idp === 'google' ? 'Google' : i.idp === 'microsoft' ? 'Microsoft account' : i.idp) +
+          '</td><td><span class="st ' + cls + '">' + esc(i.status) + '</span>' + (i.note ? '<div class="tiny mut">' + esc(i.note) + '</div>' : '') + '</td><td class="small">' + (i.requested ? esc(new Date(i.requested).toLocaleString()) : '') + '</td><td><div class="acts">' + acts.join('') + '</div></td></tr>';
+      });
+    $('#tbl tbody').innerHTML = rows.join('') || '<tr><td colspan="5" class="mut">Nothing here.</td></tr>';
+    $('#upd').textContent = 'Updated ' + new Date().toLocaleTimeString();
+  }
+  async function load() {
+    try { var j = await api('/admin/requests'); items = j.items || []; render();
+      $('#out').innerHTML = '<div class="bar"><div class="who"><div class="avatar">' + esc((T.name || '?').slice(0, 1).toUpperCase()) + '</div><div><b>' + esc(T.name || '') + '</b><div class="small mut">' + esc(j.admin || T.upn || '') + ' &middot; Approver</div></div></div><button class="btn quiet sm" id="so">Sign out</button></div>';
+      $('#so').onclick = function () { T = null; sessionStorage.removeItem('cas:admin'); signedOut(''); };
+      $('#main').style.display = '';
+    } catch (e) { if (e.message !== 'signed out') toast(e.message); }
+    clearTimeout(timer); timer = setTimeout(load, 30000);
+  }
+  $('#tbl').addEventListener('click', async function (e) {
+    var b = e.target.closest('button[data-a]'); if (!b) return; var tr = b.closest('tr'), id = tr.dataset.id, a = b.dataset.a;
+    if (a === 'delete' && !confirm('Delete this request? The person can sign up again.')) return;
+    tr.querySelectorAll('button').forEach(function (x) { x.disabled = true; });
+    try { var j = a === 'delete' ? await api('/admin/requests/' + encodeURIComponent(id), 'DELETE') : await api('/admin/requests/' + encodeURIComponent(id) + '/' + a, 'POST');
+      toast(a === 'delete' ? 'Request deleted' : 'Now ' + j.status); await load(); }
+    catch (err) { if (err.message !== 'signed out') toast(err.message); tr.querySelectorAll('button').forEach(function (x) { x.disabled = false; }); }
+  });
+  document.querySelectorAll('.chip[data-f]').forEach(function (c) { c.onclick = function () { document.querySelectorAll('.chip[data-f]').forEach(function (x) { x.classList.toggle('on', x === c); }); filter = c.dataset.f; render(); }; });
+  $('#reload').onclick = load;
+  (async function boot() {
+    if (!GW) { $('#out').innerHTML = '<div class="note warn"><b>Not configured yet</b>The gateway address is missing in config.js.</div>'; return; }
+    try { var t = await Auth.complete('adm'); if (t) { var c = Auth.claims(t.id_token || ''), a = Auth.claims(t.access_token);
+      T = { access_token: t.access_token, exp: t.expires_at, name: c.name || a.name, upn: c.preferred_username || a.upn }; sessionStorage.setItem('cas:admin', JSON.stringify(T)); } }
+    catch (e) { return signedOut(e.message); }
+    if (!T || T.exp < Date.now()) return signedOut('');
+    load();
+  })();
+})();
+</script>
+</body>
+</html>
