@@ -1,7 +1,10 @@
 <!-- POST /ai/chat -> Foundry /openai/v1/chat/completions on the model router deployment.
-     Optional body fields: mode (balanced | quality | cost) and models (names from the subset) become routing_config (preview).
-     Learn: https://learn.microsoft.com/azure/foundry/openai/how-to/model-router
-            https://learn.microsoft.com/azure/api-management/llm-token-limit-policy -->
+     Optional body fields: mode (balanced | quality | cost) and models (names from the subset) become routing_config (preview);
+     reasoning_effort (low | medium | high) goes to reasoning models (model router drops it for models that don't support it);
+     stream: true relays the answer as server-sent events as it's generated (each chunk carries the model field).
+     Learn: https://learn.microsoft.com/azure/foundry/openai/how-to/model-router-apis
+            https://learn.microsoft.com/azure/api-management/how-to-server-sent-events
+            https://learn.microsoft.com/azure/api-management/llm-token-limit-policy (streamed tokens are estimated) -->
 <policies>
   <inbound>
     <base />
@@ -28,6 +31,15 @@
       }
       return string.Join(",", list);
     }" />
+    <set-variable name="stream" value="@{
+      var b = context.Request.Body.As<JObject>(preserveContent: true);
+      return b["stream"] != null && b["stream"].Type == JTokenType.Boolean && (bool)b["stream"];
+    }" />
+    <set-variable name="effort" value="@{
+      var b = context.Request.Body.As<JObject>(preserveContent: true);
+      var e = ((string)b["reasoning_effort"] ?? "").ToLowerInvariant();
+      return (e == "low" || e == "medium" || e == "high") ? e : "";
+    }" />
     <set-body>@{
       var b = context.Request.Body.As<JObject>(preserveContent: true);
       var msgs = b["messages"] as JArray ?? new JArray();
@@ -37,6 +49,12 @@
         new JProperty("model", "{{router-deployment}}"),
         new JProperty("messages", msgs),
         new JProperty("max_completion_tokens", Math.Max(16, Math.Min(max, 6000))));
+      if ((bool)context.Variables["stream"]) {
+        o["stream"] = true;
+        o["stream_options"] = new JObject(new JProperty("include_usage", true));
+      }
+      var effort = (string)context.Variables["effort"];
+      if (effort != "") { o["reasoning_effort"] = effort; }
       var mode = (string)context.Variables["mode"];
       var models = (string)context.Variables["models"];
       if (mode != "" || models != "") {
@@ -62,22 +80,30 @@
     <rewrite-uri template="/chat/completions" copy-unmatched-params="false" />
   </inbound>
   <backend>
-    <base />
+    <choose>
+      <when condition="@((bool)context.Variables["stream"])">
+        <!-- Relay events to the browser as they arrive: no response buffering (Learn: server-sent events guidelines) -->
+        <forward-request timeout="230" buffer-response="false" />
+      </when>
+      <otherwise>
+        <forward-request timeout="180" />
+      </otherwise>
+    </choose>
   </backend>
   <outbound>
     <base />
     <set-header name="x-gw-model" exists-action="override">
       <value>@{
-        if (context.Response.StatusCode != 200) { return ""; }
+        if (context.Response.StatusCode != 200 || (bool)context.Variables["stream"]) { return ""; }   // a streamed body is never read here
         var r = context.Response.Body.As<JObject>(preserveContent: true);
         return (string)r["model"] ?? "";
       }</value>
     </set-header>
     <set-header name="x-gw-route-mode" exists-action="override">
       <value>@{
-        var m = (string)context.Variables["mode"]; var l = (string)context.Variables["models"];
-        if (m == "" && l == "") { return "deployment settings"; }
-        return "per request:" + (m != "" ? " mode=" + m : "") + (l != "" ? " models=" + l : "");
+        var m = (string)context.Variables["mode"]; var l = (string)context.Variables["models"]; var e = (string)context.Variables["effort"];
+        var s = (m == "" && l == "") ? "deployment settings" : "per request:" + (m != "" ? " mode=" + m : "") + (l != "" ? " models=" + l : "");
+        return e != "" ? s + ", reasoning effort " + e : s;
       }</value>
     </set-header>
   </outbound>

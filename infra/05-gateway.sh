@@ -84,10 +84,13 @@ put_policy "apis/ai/operations/image/policies/policy" op-ai-image.xml
 put_policy "apis/ai/operations/voice/policies/policy" op-ai-voice.xml
 ok "$GATEWAY_URL/ai/{chat,image,voice}"
 
-step "5.6  Product '$PRODUCT_ID' - subscription required + approval required, 1 subscription per user"
+step "5.6  Product '$PRODUCT_ID' - subscription required + approval required"
 apim PUT "products/$PRODUCT_ID" "$(jq -n '{properties:{displayName:"Contoso AI Studio",
   description:"Model router, MAI image and MAI voice for approved demo users. Each sign-up is a subscription request that an administrator approves.",
-  subscriptionRequired:true, approvalRequired:true, subscriptionsLimit:1, state:"published"}}')"
+  subscriptionRequired:true, approvalRequired:true, subscriptionsLimit:null, state:"published"}}')"
+# No subscriptionsLimit: the approval records have no API Management user (owner), so a per-user limit of 1 would count
+# every sign-up as the same user and refuse the second person ("Subscriptions limit reached for same user", HTTP 400).
+# Each person still gets one record, because the record name is fixed by their sign-in id (g-<sub> / m-<sub>).
 apim PUT "products/$PRODUCT_ID/apis/ai"
 ok "product $PRODUCT_ID published, API 'ai' added"
 

@@ -36,6 +36,9 @@
 .md .mdt th{background:#F5F7FA}
 .md ul.mdl,.md ol.mdl{margin:6px 0 6px 20px;padding:0}
 .md .mdh{font-weight:700;margin:8px 0 4px}
+.caret{display:inline-block;width:7px;height:1em;background:var(--azure);vertical-align:text-bottom;margin-left:2px;animation:caretblink 1s steps(2) infinite}
+@keyframes caretblink{50%{opacity:0}}
+.think{display:block;margin-top:6px;font-size:.8rem;color:var(--muted)}
 .meta{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
 .mbadge{display:inline-flex;align-items:center;gap:6px;font-size:.76rem;font-weight:700;padding:2px 9px;border-radius:999px;color:#fff}
 .mstat{font-size:.74rem;color:var(--muted);background:#F4F6FA;border-radius:999px;padding:2px 8px}
@@ -130,13 +133,20 @@
               <option value="quality">Quality - this request only (preview)</option>
               <option value="cost">Cost - this request only (preview)</option>
             </select>
+            <label class="f" for="effort">Reasoning effort</label>
+            <select id="effort">
+              <option value="">Model default</option>
+              <option value="low">Low - faster answers</option>
+              <option value="medium">Medium</option>
+              <option value="high">High - deeper reasoning</option>
+            </select>
           </div>
           <div>
             <label class="f">Models this request may use</label>
             <div class="row" id="modelChips"></div>
           </div>
         </div>
-        <p class="tiny mut" style="margin:6px 0 0">Narrowing models or changing the mode for one request uses model router's per-request controls (<code>routing_config</code>, preview). It can only narrow the deployment's model subset, never add models.</p>
+        <p class="tiny mut" style="margin:6px 0 0">Narrowing models or changing the mode for one request uses model router's per-request controls (<code>routing_config</code>, preview). It can only narrow the deployment's model subset, never add models. Reasoning effort goes only to reasoning models; model router drops it for the others. Answers stream in as they're written.</p>
         <div class="msgs" id="msgs" aria-live="polite"></div>
         <div class="samples" id="samples"></div>
         <div class="composer">
@@ -247,10 +257,11 @@
   }
   function trace(op, r, extra) {
     var h = r.headers, d = document.createElement('div');
-    var model = h.get('x-gw-model') || '', el = (h.get('x-gw-elapsed-ms') || '').replace(';backend=', ' ms total, backend ') ;
+    var model = h.get('x-gw-model') || extra.model || '', el = (h.get('x-gw-elapsed-ms') || '').replace(';backend=', ' ms total, backend ') ;
+    var tok = extra.stream ? (extra.tokens != null ? String(extra.tokens) : '') : (h.get('x-gw-tokens-consumed') || '');
     d.innerHTML = '<b>' + esc(op) + '</b> &rarr; ' + r.status + (model ? ' &middot; <b>' + esc(model) + '</b>' : '') +
-      '<br><span class="mut">' + (el ? esc(el) + ' ms' : Math.round(extra.ms) + ' ms in browser') +
-      (h.get('x-gw-tokens-consumed') ? ' &middot; ' + esc(h.get('x-gw-tokens-consumed')) + ' tokens' : '') +
+      '<br><span class="mut">' + (extra.stream ? Math.round(extra.ms) + ' ms total, streamed; first words after ' + Math.round(extra.ttft || 0) + ' ms' : el ? esc(el) + ' ms' : Math.round(extra.ms) + ' ms in browser') +
+      (tok ? ' &middot; ' + esc(tok) + ' tokens' : '') +
       (h.get('x-gw-quota-remaining') ? ' &middot; ' + esc(h.get('x-gw-quota-remaining')) + ' left today' : '') +
       (h.get('x-gw-calls-remaining') ? ' &middot; ' + esc(h.get('x-gw-calls-remaining')) + ' calls left this minute' : '') +
       (h.get('x-gw-route-mode') ? '<br>routing: ' + esc(h.get('x-gw-route-mode')) : '') +
@@ -270,8 +281,8 @@
     if (opt.body) h['Content-Type'] = 'application/json';
     var kind = opt.kind || 'studio'; flow(kind, 'go');
     var t0 = performance.now(), r;
-    try { r = await fetch(GW + path, { method: opt.method || 'GET', headers: h, body: opt.body ? JSON.stringify(opt.body) : undefined }); }
-    catch (e) { flow(kind, 'done', false); throw new Error('The gateway could not be reached, or it refused the request before it reached the policies (for example a suspended key). Refresh to check your status.'); }
+    try { r = await fetch(GW + path, { method: opt.method || 'GET', headers: h, body: opt.body ? JSON.stringify(opt.body) : undefined, signal: opt.signal }); }
+    catch (e) { flow(kind, 'done', false); if (e && e.name === 'AbortError') throw e; throw new Error('The gateway could not be reached, or it refused the request before it reached the policies (for example a suspended key). Refresh to check your status.'); }
     flow(kind, 'done', r.ok);
     if (opt.trace !== false) trace(opt.label || path, r, { ms: performance.now() - t0 });
     return r;
@@ -416,27 +427,70 @@
     var rows = Object.keys(dist).sort(function (a, b) { return dist[b] - dist[a]; }).map(function (m) { var p = provider(m);
       return '<div class="bar"><span title="' + esc(m) + '" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' + esc(m) + '</span><span class="t"><i style="width:' + Math.round(100 * dist[m] / tot) + '%;background:' + (COLORS[p] || '#0078D4') + '"></i></span><b>' + dist[m] + '</b></div>'; });
     $('#dist').innerHTML = rows.join(''); }
+  function secs(ms) { return ms < 10000 ? (ms / 1000).toFixed(1) + ' s' : Math.round(ms / 1000) + ' s'; }
+  function showModel(m) { $('#tModel').textContent = m.length > 14 ? m.slice(0, 13) + '…' : m; $('#tModel2').textContent = provider(m); }
   async function send() {
     var q = $('#q').value.trim(); if (!q) return; $('#q').value = '';
     addMsg('user', esc(q)); history.push({ role: 'user', content: q });
     var wait = addMsg('bot', '<span class="mut">model router is choosing a model...</span>');
-    var body = { messages: [{ role: 'system', content: 'You are Contoso AI Studio, a concise and friendly assistant. Answer in the language of the question.' }].concat(history.slice(-12)) };
+    var body = { stream: true, messages: [{ role: 'system', content: 'You are Contoso AI Studio, a concise and friendly assistant. Answer in the language of the question.' }].concat(history.slice(-12)) };
     var mode = $('#mode').value; if (mode) body.mode = mode;
+    var eff = $('#effort').value; if (eff) body.reasoning_effort = eff;
     var set = CHIP_SETS[+($('#modelChips').dataset.sel || 0)]; if (set && set.models.length) body.models = set.models;
     $('#send').disabled = true;
+    var t0 = performance.now(), model = '', txt = '', usage = null, finish = '', ttft = 0, streamed = false, queued = false;
+    function waiting() {
+      var s = Math.round((performance.now() - t0) / 1000);
+      wait.innerHTML = '<span class="mut">' + (model ? '<b>' + esc(model) + '</b> is thinking' : 'model router is choosing a model') + '... ' + s + ' s</span>' +
+        (s >= 8 ? '<span class="think">Reasoning models can think for a minute on code or maths before the first word appears. The answer streams in as soon as it starts. For faster answers, set Reasoning effort to Low or pick a smaller model.</span>' : '');
+    }
+    function paint() { queued = false; wait.innerHTML = '<div class="md">' + md(txt) + '<span class="caret"></span></div>'; $('#msgs').scrollTop = 1e9; }
+    var tick = setInterval(function () { if (!ttft) waiting(); }, 1000);
+    var ctl = new AbortController(), guard = setTimeout(function () { ctl.abort(); }, 300000);
     try {
-      var r = await gw('/ai/chat', { method: 'POST', body: body, key: true, kind: 'chat', label: 'POST /ai/chat' });
-      if (!r.ok) throw new Error((r.status === 429 ? 'Limit reached: ' : r.status === 403 ? 'Not allowed: ' : 'Error ' + r.status + ': ') + await errText(r));
-      var j = await r.json(); var m = j.model || r.headers.get('x-gw-model') || 'unknown', p = provider(m);
-      var txt = (j.choices && j.choices[0] && j.choices[0].message && j.choices[0].message.content) || '(no text returned)';
+      var r = await gw('/ai/chat', { method: 'POST', body: body, key: true, kind: 'chat', label: 'POST /ai/chat', trace: false, signal: ctl.signal });
+      if (!r.ok) { trace('POST /ai/chat', r, { ms: performance.now() - t0 }); throw new Error((r.status === 429 ? 'Limit reached: ' : r.status === 403 ? 'Not allowed: ' : 'Error ' + r.status + ': ') + await errText(r)); }
+      if ((r.headers.get('content-type') || '').indexOf('text/event-stream') < 0) {
+        var j = await r.json(); model = j.model || r.headers.get('x-gw-model') || ''; usage = j.usage || null;   // answered in one piece
+        var c0 = j.choices && j.choices[0]; txt = (c0 && c0.message && c0.message.content) || ''; finish = (c0 && c0.finish_reason) || '';
+      } else {
+        streamed = true;
+        var rd = r.body.getReader(), dec = new TextDecoder(), buf = '';
+        for (;;) {
+          var x = await rd.read(); if (x.done) break;
+          buf += dec.decode(x.value, { stream: true });
+          var lines = buf.split('\n'); buf = lines.pop();
+          for (var i = 0; i < lines.length; i++) {
+            var l = lines[i].trim(); if (l.indexOf('data:') !== 0) continue;
+            var d = l.slice(5).trim(); if (!d || d === '[DONE]') continue;
+            var c; try { c = JSON.parse(d); } catch (e) { continue; }
+            if (c.model && !model) { model = c.model; showModel(model); if (!ttft) waiting(); }   // every chunk carries the model that answers
+            if (c.usage) usage = c.usage;
+            var ch = c.choices && c.choices[0];
+            if (ch) {
+              if (ch.finish_reason) finish = ch.finish_reason;
+              var piece = ch.delta && ch.delta.content;
+              if (piece) { if (!ttft) ttft = performance.now() - t0; txt += piece; if (!queued) { queued = true; requestAnimationFrame(paint); } }
+            }
+          }
+        }
+      }
+      clearInterval(tick); clearTimeout(guard);
+      var total = performance.now() - t0;
+      if (!model) model = r.headers.get('x-gw-model') || 'unknown';
+      var p = provider(model); showModel(model);
+      if (!txt) txt = finish === 'length' ? '(The model spent its whole token budget thinking before it wrote an answer. Try again with Reasoning effort set to Low.)' : '(no text returned)';
       history.push({ role: 'assistant', content: txt });
-      $('#tModel').textContent = m.length > 14 ? m.slice(0, 13) + '…' : m; $('#tModel2').textContent = p;
-      var el = (r.headers.get('x-gw-elapsed-ms') || '').split(';')[0];
-      wait.innerHTML = '<div class="md">' + md(txt) + '</div><div class="meta"><span class="mbadge" style="background:' + (COLORS[p] || '#0078D4') + '">' + esc(m) + '</span><span class="mstat">' + esc(p) + '</span>' +
-        (j.usage ? '<span class="mstat">' + j.usage.prompt_tokens + ' in / ' + j.usage.completion_tokens + ' out tokens</span>' : '') + (el ? '<span class="mstat">' + el + ' ms</span>' : '') +
-        '<span class="mstat">' + esc(r.headers.get('x-gw-route-mode') || '') + '</span></div>';
-      bump(m);
-    } catch (e) { wait.className = 'msg err'; wait.textContent = e.message; history.pop(); }
+      wait.innerHTML = '<div class="md">' + md(txt) + '</div><div class="meta"><span class="mbadge" style="background:' + (COLORS[p] || '#0078D4') + '">' + esc(model) + '</span><span class="mstat">' + esc(p) + '</span>' +
+        (usage ? '<span class="mstat">' + usage.prompt_tokens + ' in / ' + usage.completion_tokens + ' out tokens</span>' : '') +
+        '<span class="mstat">' + (ttft ? 'first words after ' + secs(ttft) + ', ' : '') + 'done in ' + secs(total) + '</span>' +
+        '<span class="mstat">' + esc(r.headers.get('x-gw-route-mode') || '') + '</span>' + (finish === 'length' ? '<span class="mstat">stopped at the token limit</span>' : '') + '</div>';
+      trace('POST /ai/chat', r, { ms: total, stream: streamed, ttft: ttft, model: model, tokens: usage ? usage.total_tokens : null });
+      bump(model);
+    } catch (e) {
+      clearInterval(tick); clearTimeout(guard);
+      wait.className = 'msg err'; wait.textContent = e && e.name === 'AbortError' ? 'No answer after 5 minutes. Try again, pick GPT only, or set Reasoning effort to Low.' : e.message; history.pop();
+    }
     $('#send').disabled = false;
   }
   $('#send').onclick = send; $('#q').addEventListener('keydown', function (e) { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); } });
